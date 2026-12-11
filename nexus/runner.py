@@ -40,6 +40,13 @@ MAX_OUTPUT = 200_000          # stdout/stderr için karakter sınırı
 DEFAULT_TIMEOUT = 10.0        # çalıştırma süresi sınırı (sn)
 DEFAULT_COMPILE_TIMEOUT = 180.0
 
+# Belleği çok kullanan araç zincirleri (JVM, .NET, GHC ...). Aynı anda en fazla
+# NEXUS_HEAVY_SLOTS (varsayılan 2) tanesi çalışır — süreçler arası kilit dosyalarıyla.
+HEAVY_TOOLCHAINS = frozenset({
+    "javac", "java", "kotlinc", "scala", "scala-cli", "dotnet", "dotnet fsi",
+    "ghc", "runghc", "stack", "clojure", "clj", "lein", "swift", "julia",
+})
+
 
 # --------------------------------------------------------------------------
 # Veri yapıları
@@ -282,7 +289,8 @@ def _kotlin(workdir: Path, filename: str) -> Optional[Plan]:
     java = _find("java")
     if not kotlinc or not java:
         return None
-    return Plan("kotlinc", [Step([kotlinc, filename, "-include-runtime", "-d", "main.jar"], "compile"),
+    return Plan("kotlinc", [Step([kotlinc, "-J-Xmx1024m", filename, "-include-runtime", "-d", "main.jar"],
+                                 "compile"),
                             Step([java, "-jar", "main.jar"])])
 
 
@@ -354,7 +362,7 @@ def _dotnet_project(proj_ext: str) -> Builder:
         proj.write_text(text, encoding="utf-8")
         return Plan("dotnet", [
             Step([dotnet, "build", proj.name, "-nologo", "-v", "q", "-o", "out",
-                  "-p:TreatWarningsAsErrors=false"], "compile"),
+                  "-nodeReuse:false", "-p:TreatWarningsAsErrors=false"], "compile"),
             Step([dotnet, str(workdir / "out" / "nexusapp.dll")]),
         ])
     return build
@@ -706,6 +714,69 @@ def _exec(step: Step, cwd: Path, timeout: float, stdin_data: bytes) -> Tuple[Opt
     return proc.returncode, _decode(out), _decode(err), timed_out
 
 
+class _HeavySlot:
+    """Ağır araç zincirleri için süreçler arası sayaçlı kilit (kilit dosyaları)."""
+
+    def __init__(self, enabled: bool, max_wait: float = 900.0) -> None:
+        self.enabled = enabled
+        self.max_wait = max_wait
+        self._fh = None
+
+    @staticmethod
+    def _try_lock(fh) -> bool:
+        try:
+            if IS_WINDOWS:
+                import msvcrt
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            return False
+
+    def __enter__(self) -> "_HeavySlot":
+        if not self.enabled:
+            return self
+        try:
+            slots = max(1, int(os.environ.get("NEXUS_HEAVY_SLOTS", "2")))
+        except ValueError:
+            slots = 2
+        deadline = time.monotonic() + self.max_wait
+        base = Path(tempfile.gettempdir())
+        while True:
+            for i in range(slots):
+                try:
+                    fh = open(base / f"nexus-heavy-slot-{i}.lock", "a+b")
+                except OSError:
+                    return self            # kilit dosyası açılamıyorsa beklemeden devam
+                if self._try_lock(fh):
+                    self._fh = fh
+                    return self
+                fh.close()
+            if time.monotonic() > deadline:
+                return self                # çok beklendi: kilitsiz devam
+            time.sleep(0.25)
+
+    def __exit__(self, *exc: object) -> None:
+        fh, self._fh = self._fh, None
+        if fh is None:
+            return
+        try:
+            if IS_WINDOWS:
+                import msvcrt
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        finally:
+            fh.close()
+
+
 def _display(plan: Plan) -> str:
     parts = []
     for step in plan.steps:
@@ -760,35 +831,42 @@ def run_code(lang_key: str, code: str, stdin: str = "", timeout: float = DEFAULT
             return RunResult(False, False, message=missing_message(lang_key))
         result = RunResult(False, True, toolchain=plan.toolchain, command=_display(plan))
         stdin_bytes = stdin.encode("utf-8")
-        for step in plan.steps:
-            is_compile = step.stage == "compile"
-            limit = compile_timeout if is_compile else (timeout + compile_timeout if step.slow else timeout)
-            rc, out, err, timed_out = _exec(step, workdir, limit, b"" if is_compile else stdin_bytes)
-            result.returncode = rc
-            result.timed_out = timed_out
-            if is_compile:
-                if rc != 0 or timed_out:
-                    result.stage = "compile"
-                    result.stdout, result.stderr = "", (err + ("\n" if err and out else "") + out).strip("\n")
-                    result.message = ("Derleme süre sınırını aştı." if timed_out else "Derleme hatası.")
-                    break
-                continue
-            if plan.stdout_filter is not None:
-                out = plan.stdout_filter(out)
-            result.stdout, result.stderr = out, err
-            if timed_out:
-                result.stage = "run"
-                result.message = f"Süre sınırı aşıldı ({limit:g} sn); süreç sonlandırıldı."
-            elif rc != 0:
-                result.stage = "run"
-                result.message = f"Program {rc} çıkış koduyla bitti."
-            else:
-                result.ok = True
+        with _HeavySlot(plan.toolchain in HEAVY_TOOLCHAINS):
+            _run_plan(plan, workdir, result, stdin_bytes, timeout, compile_timeout)
         result.elapsed = round(time.perf_counter() - started, 3)
         return result
     finally:
         if not keep_dir:
             shutil.rmtree(workdir, ignore_errors=True)
+
+
+def _run_plan(plan: Plan, workdir: Path, result: RunResult, stdin_bytes: bytes,
+              timeout: float, compile_timeout: float) -> None:
+    """Planın adımlarını sırayla yürütür; sonucu `result` içine yazar."""
+    for step in plan.steps:
+        is_compile = step.stage == "compile"
+        limit = compile_timeout if is_compile else (timeout + compile_timeout if step.slow else timeout)
+        rc, out, err, timed_out = _exec(step, workdir, limit, b"" if is_compile else stdin_bytes)
+        result.returncode = rc
+        result.timed_out = timed_out
+        if is_compile:
+            if rc != 0 or timed_out:
+                result.stage = "compile"
+                result.stdout, result.stderr = "", (err + ("\n" if err and out else "") + out).strip("\n")
+                result.message = ("Derleme süre sınırını aştı." if timed_out else "Derleme hatası.")
+                break
+            continue
+        if plan.stdout_filter is not None:
+            out = plan.stdout_filter(out)
+        result.stdout, result.stderr = out, err
+        if timed_out:
+            result.stage = "run"
+            result.message = f"Süre sınırı aşıldı ({limit:g} sn); süreç sonlandırıldı."
+        elif rc != 0:
+            result.stage = "run"
+            result.message = f"Program {rc} çıkış koduyla bitti."
+        else:
+            result.ok = True
 
 
 def normalize_output(text: str) -> str:
