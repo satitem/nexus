@@ -30,6 +30,7 @@ LOGO = r"""
 COMMANDS = {
     "/morph": "Kelimeyi kök + eklerine ayırır  (örn: /morph evlendirecekler)",
     "/models": "Modelleri listeler ve model değiştirir",
+    "/web": "Web aramasını açar/kapatır  (/web on · /web off)",
     "/clear": "Ekranı ve sohbet geçmişini temizler",
     "/help": "Bu yardım ekranını gösterir",
     "/exit": "nexus'tan çıkar (/quit, Ctrl+D)",
