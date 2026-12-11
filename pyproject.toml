@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "nexus-ai"
-version = "1.0.0"
-description = "Terminal-based AI assistant with local models"
+version = "1.4.0"
+description = "Terminal-based local AI assistant with its own engine - no external model"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.8"
-keywords = ["ai", "terminal", "ollama", "assistant", "tui", "morphology", "turkish"]
+keywords = ["ai", "terminal", "assistant", "tui", "morphology", "turkish"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",
@@ -17,7 +17,6 @@ classifiers = [
     "Environment :: Console",
 ]
 dependencies = [
-    "ollama>=0.3.0",
     "rich>=13.0.0",
     "prompt_toolkit>=3.0.0",
     "pygments>=2.0.0",

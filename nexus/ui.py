@@ -14,7 +14,7 @@ from rich.table import Table
 from rich.text import Text
 
 from . import __version__
-from .models import MODELS, RAM_LIMIT_MB, ModelInfo, get_model, ram_warning
+from .models import MODELS, NexusModel, get_model, ram_note
 from .morphology import analyze
 
 console = Console()
@@ -38,33 +38,24 @@ COMMANDS = {
 
 def show_logo() -> None:
     console.print(Text(LOGO, style="bold cyan"))
-    console.print(f"  [dim]v{__version__} · yerel (offline) AI programlama asistanı · Ollama[/dim]\n")
+    console.print(f"  [dim]v{__version__} · yerel (offline) AI asistanı · kendi motor[/dim]\n")
 
 
 def models_table(current: Optional[str] = None) -> Table:
-    t = Table(title="Yerel Modeller", border_style="cyan", header_style="bold magenta")
-    for col in ("#", "Model", "Parametre", "İndirme", "RAM", "Hız", "Kalite", "Açıklama"):
+    t = Table(title="nexus Modelleri", border_style="cyan", header_style="bold magenta")
+    for col in ("#", "Model", "Alt sistemler", "RAM", "Hız", "Derinlik"):
         t.add_column(col)
     for i, m in enumerate(MODELS, 1):
-        ram_style = "red" if m.exceeds_ram_limit else "green"
         mark = " ◀" if m.key == current else ""
-        t.add_row(str(i), f"[bold]{m.key}[/bold]{mark}", m.params, f"~{m.disk_mb} MB",
-                  f"[{ram_style}]~{m.ram_mb} MB[/{ram_style}]", m.speed, m.quality, m.description)
+        t.add_row(
+            str(i),
+            f"[bold]{m.key}[/bold]{mark}",
+            m.subsystems,
+            f"~{m.ram_mb} MB",
+            m.speed,
+            m.depth,
+        )
     return t
-
-
-def show_ollama_missing(binary_installed: bool) -> None:
-    if binary_installed:
-        body = ("Ollama kurulu ama servis çalışmıyor.\n\n"
-                "Başlatmak için:  [bold]ollama serve[/bold]  (ayrı bir terminalde)")
-    else:
-        body = ("Ollama bulunamadı. nexus modelleri Ollama ile yerelde çalıştırır.\n\n"
-                "[bold]Linux:[/bold]   curl -fsSL https://ollama.com/install.sh | sh\n"
-                "[bold]macOS:[/bold]   brew install ollama   (veya https://ollama.com/download)\n"
-                "[bold]Windows:[/bold] winget install Ollama.Ollama\n\n"
-                "Sonra: [bold]ollama serve[/bold] ve [bold]ollama pull smollm2:135m[/bold]")
-    console.print(Panel(body, title="⚠ Ollama gerekli", border_style="yellow"))
-    console.print("[dim]Ollama olmadan da /morph komutu çalışır.[/dim]\n")
 
 
 def _arrow_select(default_index: int = 0) -> Optional[int]:
@@ -75,15 +66,14 @@ def _arrow_select(default_index: int = 0) -> Optional[int]:
     from prompt_toolkit.layout.containers import Window
     from prompt_toolkit.layout.controls import FormattedTextControl
 
-    state = {"i": default_index, "result": None}
+    state = {"i": default_index}
 
     def render():
         lines = [("bold", " Model seç (↑/↓, Enter, 1-4 · q iptal)\n")]
         for n, m in enumerate(MODELS):
             sel = n == state["i"]
-            warn = "  ⚠ 512MB+" if m.exceeds_ram_limit else ""
             style = "reverse bold" if sel else ""
-            lines.append((style, f" {'❯' if sel else ' '} {n + 1}. {m.key:<18} {m.description}{warn} "))
+            lines.append((style, f" {'❯' if sel else ' '} {n + 1}. {m.key:<12} {m.tagline} "))
             lines.append(("", "\n"))
         return lines
 
@@ -112,14 +102,18 @@ def _arrow_select(default_index: int = 0) -> Optional[int]:
     def _(e):
         e.app.exit(result=None)
 
-    app = Application(layout=Layout(Window(FormattedTextControl(render), always_hide_cursor=True)),
-                      key_bindings=kb, full_screen=False)
+    app = Application(
+        layout=Layout(Window(FormattedTextControl(render), always_hide_cursor=True)),
+        key_bindings=kb,
+        full_screen=False,
+    )
     return app.run()
 
 
-def select_model(current: Optional[str] = None) -> Optional[ModelInfo]:
+def select_model(current: Optional[str] = None) -> Optional[NexusModel]:
     console.print(models_table(current))
-    default = next((i for i, m in enumerate(MODELS) if m.key == current), 0)
+    default = next((i for i, m in enumerate(MODELS) if m.key == current), 1) - 1
+
     if sys.stdin.isatty() and sys.stdout.isatty():
         try:
             idx = _arrow_select(default)
@@ -129,11 +123,11 @@ def select_model(current: Optional[str] = None) -> Optional[ModelInfo]:
     else:
         choice = input(f"Model numarası [1-{len(MODELS)}] (varsayılan {default + 1}): ").strip()
         model = get_model(choice or str(default + 1))
+
     if model:
-        warn = ram_warning(model)
-        if warn:
-            console.print(f"[yellow]{warn}[/yellow]")
-        console.print(f"[green]✓ Seçilen model:[/green] [bold]{model.key}[/bold]\n")
+        console.print(f"[green]✓ Seçilen model:[/green] [bold]{model.key}[/bold]")
+        console.print(f"[dim]{ram_note(model)}[/dim]\n")
+
     return model
 
 
@@ -141,8 +135,7 @@ def show_help() -> None:
     t = Table(show_header=False, box=None, padding=(0, 2))
     for cmd, desc in COMMANDS.items():
         t.add_row(f"[bold cyan]{cmd}[/bold cyan]", desc)
-    tips = ("\n[dim]Enter: gönder · Alt+Enter / Esc,Enter: yeni satır · ↑/↓: geçmiş · "
-            f"RAM hedefi: {RAM_LIMIT_MB} MB[/dim]")
+    tips = "\n[dim]Enter: gönder · Alt+Enter / Esc,Enter: yeni satır · ↑/↓: geçmiş[/dim]"
     console.print(Panel.fit(t, title="Komutlar", border_style="cyan", subtitle="nexus"))
     console.print(tips)
 
@@ -195,8 +188,11 @@ def make_prompt_session():
         history = FileHistory(hist_path)
     except OSError:
         history = None
+
     return PromptSession(
-        multiline=True, key_bindings=kb, history=history,
+        multiline=True,
+        key_bindings=kb,
+        history=history,
         completer=WordCompleter(list(COMMANDS) + ["/quit"], sentence=True),
         prompt_continuation=lambda width, n, soft: "… ".rjust(width),
     )

@@ -1,6 +1,6 @@
 """nexus/answer.py — her soruya cevap veren yerel motor.
 
-Ollama yoksa, model yüklenmemişse veya model çökerse nexus yine de cevap verir.
+Dış model kullanmadan, kendi veri katmanlarıyla cevap üretir.
 Sıra: niyet tespiti -> bilgi tabanı araması -> morfolojik çözümleme -> yapılı cevap.
 `answer()` asla boş dönmez ve asla sadece "bilmiyorum" demez.
 """
@@ -17,6 +17,7 @@ from typing import Dict, List, Optional, Tuple
 
 from . import facts as FA
 from . import morphology as MO
+from .models import NexusModel, default_model
 
 # ---------------------------------------------------------------- yardımcılar
 
@@ -350,6 +351,28 @@ def search(query: str, limit: int = 2) -> List[Tuple[float, Entry]]:
     return scored[:limit]
 
 
+def _is_code_entry(e: Entry) -> bool:
+    code_topics = {"python", "c", "cpp", "csharp", "java", "kotlin", "javascript", "typescript",
+                   "go", "rust", "php", "sql", "bash", "powershell", "cmd", "git", "docker",
+                   "regex", "algoritma", "test", "hata ayiklama"}
+    if e.topic in code_topics:
+        return True
+    joined = " ".join(e.keys).lower() + " " + e.body.lower()
+    return any(k in joined for k in ("kod", "code", "script", "komut", "terminal"))
+
+
+def search_with_profile(query: str, limit: int = 2, code_bias: bool = False) -> List[Tuple[float, Entry]]:
+    pool = search(query, limit=max(8, limit * 4))
+    if not code_bias:
+        return pool[:limit]
+
+    boosted: List[Tuple[float, Entry]] = []
+    for score, entry in pool:
+        boosted.append((score + (1.1 if _is_code_entry(entry) else 0.0), entry))
+    boosted.sort(key=lambda x: -x[0])
+    return boosted[:limit]
+
+
 # ---------------------------------------------------------------- aritmetik
 
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
@@ -434,12 +457,13 @@ def _morph_block(text: str) -> str:
     return "\n**Kelime çözümlemesi**\n" + "\n".join(lines) + "\n"
 
 
-def _fallback(text: str) -> str:
+def _fallback(text: str, use_kb: bool = True, use_morph: bool = True,
+              search_limit: int = 2, code_bias: bool = False) -> str:
     """Hiçbir kayıt yoksa bile cevap üretir: çözümleme + çerçeve + öneri."""
     qt = tokens(text)
     cand = [w for w in qt if w not in _STOP and len(w) > 2]
     main = max(cand, key=len) if cand else (max(qt, key=len) if qt else "sorun")
-    related = search(text, limit=2)
+    related = search_with_profile(text, limit=search_limit, code_bias=code_bias) if use_kb else []
     out = [f"**{main}** hakkında hazır bir kaydım yok; ama boş bırakmam. "
            f"Şu çerçeveyle cevaplıyorum:\n"]
     out.append("**1. Tanım** — Sorduğun şeyin ne olduğunu tek cümlede kur: neye benziyor, "
@@ -448,7 +472,7 @@ def _fallback(text: str) -> str:
                "yaz. Adımlardan biri belirsizse asıl bilinmeyen odur.")
     out.append("**3. Örnek** — Tek somut örnek, kuralın kendisinden daha çok şey öğretir.")
     out.append("**4. Sınır durumu** — Nerede çalışmaz, hangi durumda yanlış olur.")
-    mb = _morph_block(text)
+    mb = _morph_block(text) if use_morph else ""
     if mb:
         out.append(mb)
     if related:
@@ -464,12 +488,17 @@ def _fallback(text: str) -> str:
 # ---------------------------------------------------------------- motor
 
 class AnswerEngine:
-    """Ollama'dan bağımsız, her girdiye cevap veren motor."""
+    """Dış modele bağlı olmayan, her girdiye cevap veren motor."""
 
-    def __init__(self) -> None:
+    def __init__(self, profile: Optional[NexusModel] = None) -> None:
+        self.profile: NexusModel = profile or default_model()
         self.history: List[Tuple[str, str]] = []
 
-    # -- niyetler ---------------------------------------------------
+    def _search_kb(self, query: str, limit: int) -> List[Tuple[float, Entry]]:
+        if not self.profile.use_kb or limit <= 0:
+            return []
+        return search_with_profile(query, limit=limit, code_bias=self.profile.code_bias)
+
     def answer(self, text: str) -> str:
         t = (text or "").strip()
         if not t:
@@ -481,17 +510,16 @@ class AnswerEngine:
     def _route(self, t: str) -> str:
         n = fold(t)
 
-        # 1) aritmetik / yüzde
-        m = try_percent(t) or try_math(t)
-        if m:
-            return f"**Sonuç**\n{m}"
+        if self.profile.use_math:
+            m = try_percent(t) or try_math(t)
+            if m:
+                return f"**Sonuç**\n{m}"
 
-        # 1b) gömülü olgu tablosu (81 il, 118 element, 119 başkent, genel kartlar)
-        f = FA.lookup(t)
-        if f:
-            return f
+        if self.profile.use_facts:
+            f = FA.lookup(t)
+            if f:
+                return f
 
-        # 2) selamlama / nezaket
         if re.fullmatch(r"(merhaba|selam|selamlar|hey|hi|hello|gunaydin|iyi aksamlar|iyi geceler)[\s!.]*", n):
             return ("Merhaba! Ben nexus, tamamen yerel çalışıyorum. Bir kelimeyi köklerine "
                     "ayırabilirim (`/morph evlendirecekler`), kod sorabilirsin ya da bir "
@@ -505,7 +533,6 @@ class AnswerEngine:
         if n in ("hayir", "yok", "olmaz", "no"):
             return "Peki, başka bir yoldan gidelim. Neyi değiştirmek istiyorsun?"
 
-        # 2b) hal hatır ve duygu durumu
         if any(k in n for k in ("nasilsin", "naber", "ne haber", "iyi misin")):
             return ("İyiyim, çalışıyorum — yerel motorum açık, sözlüğüm yüklü. "
                     "Sen nasılsın? İstersen bir kelime çözümleyelim ya da bir soru sor.")
@@ -519,7 +546,6 @@ class AnswerEngine:
                     "devamı kendiliğinden gelir. İstersen birlikte en küçük adımı bulalım: "
                     "bugün seni en çok ne zorluyor?")
 
-        # 3) kimlik / yetenek / sınır
         for key, topic in (("kimsin", "kimlik"), ("adin ne", "kimlik"), ("sen nesin", "kimlik"),
                            ("nexus nedir", "kimlik"), ("kendini tanit", "kimlik"),
                            ("ne yapabilirsin", "yetenek"), ("ozelliklerin", "yetenek"),
@@ -532,10 +558,9 @@ class AnswerEngine:
                              f"Gömülü olgu tablosu: **{FA.size()}** kayıt.")
                 return e.body + extra
 
-        # 3b) sınır / yetenek sorusu (KB'deki "sinir" kaydına düşmesin)
         if any(k in n for k in ("sinirlarin", "sinirin ne", "ne yapamazsin",
                                 "zayif yonlerin", "eksiklerin", "ne bilmiyorsun")):
-            return ("Sınırlarımı açıkça söyleyeyim: Ollama bağlı değilse yalnızca yerel "
+            return ("Sınırlarımı açıkça söyleyeyim: dış model kullanmam, yalnızca kendi "
                     "motorum çalışır; o da **bilgi tabanı kartları + morfoloji + aritmetik** "
                     "kadar bilir. Kartta olmayan bir konuda uydurmam, çerçeve verip senden "
                     "netleştirme isterim. İnternete çıkmam, dosya okuyup yazmam, görüntü/ses "
@@ -544,8 +569,7 @@ class AnswerEngine:
                     f"Şu an yüklü kök sayısı: **{len(MO.ROOTS)}** "
                     f"(+{len(MO.EN_ROOTS)} İngilizce kök).")
 
-        # 4) morfoloji isteği
-        if (n.startswith("morph ") or n.startswith("/morph ") or "koklerine ayir" in n
+        if self.profile.use_morph and (n.startswith("morph ") or n.startswith("/morph ") or "koklerine ayir" in n
                 or "morfem" in n or "eklerine ayir" in n or "kelimesini coz" in n
                 or "kelimesini analiz" in n or "kelimesini ayir" in n
                 or "kokunu bul" in n or "eklerini goster" in n or "eklerini ayir" in n):
@@ -556,17 +580,16 @@ class AnswerEngine:
             if words:
                 return self.morph(words[-1])
 
-        # 4b) tek kelime yazıldıysa ve ek taşıyorsa doğrudan çözümle
-        _ws = norm(t).split()
-        if len(_ws) == 1 and len(_ws[0]) > 4:
-            try:
-                _r = MO.analyze(_ws[0])
-            except Exception:
-                _r = None
-            if getattr(_r, "morphemes", None) and len(_r.morphemes) > 1:
-                return self.morph(_ws[0])
+        if self.profile.use_morph:
+            _ws = norm(t).split()
+            if len(_ws) == 1 and len(_ws[0]) > 4:
+                try:
+                    _r = MO.analyze(_ws[0])
+                except Exception:
+                    _r = None
+                if getattr(_r, "morphemes", None) and len(_r.morphemes) > 1:
+                    return self.morph(_ws[0])
 
-        # 5) tarih / saat
         if "saat kac" in n or "bugun gunlerden" in n:
             now = _dt.datetime.now()
             return f"Şu an **{now:%d.%m.%Y %H:%M}** ({_GUNLER[now.weekday()]})."
@@ -574,14 +597,13 @@ class AnswerEngine:
             now = _dt.datetime.now()
             return f"Bugün **{now:%d.%m.%Y}**, {_GUNLER[now.weekday()]}."
 
-        # 6) tanım sorusu: "X nedir"
         md = re.search(r"(.+?)\s+(nedir|ne demek|ne anlama gelir|kimdir)\s*\??$", norm(t))
         if md:
             konu = md.group(1).strip()
-            hits = search(konu, limit=1)
+            hits = self._search_kb(konu, limit=max(1, self.profile.search_depth))
             if hits:
                 return f"**{konu.capitalize()}**\n{hits[0][1].body}"
-            mb = _morph_block(konu)
+            mb = _morph_block(konu) if self.profile.use_morph else ""
             return (f"**{konu.capitalize()}** için hazır tanım kaydım yok.\n"
                     + (mb + "\n" if mb else "")
                     + "Ama şöyle tanımlarım: bir şeyi tanımlamak için cinsi + ayırt edici "
@@ -589,8 +611,7 @@ class AnswerEngine:
                       "şey ...\"). Bu kalıbı doldurursan tanım çıkar; istersen birlikte "
                       "dolduralım.")
 
-        # 7) bilgi tabanı
-        hits = search(t, limit=2)
+        hits = self._search_kb(t, limit=max(1, self.profile.search_depth))
         if hits:
             best_score, best = hits[0]
             body = f"**{best.topic.capitalize()}**\n{best.body}"
@@ -598,15 +619,14 @@ class AnswerEngine:
                 body += f"\n\n**İlgili** — *{hits[1][1].topic}*: {hits[1][1].body}"
             return body
 
-        # 8) kod isteği
         if any(k in n for k in ("kod", "fonksiyon", "sinif", "class", "script", "betik")):
-            return ("Kod isteğini aldım. En iyi sonuç için üç şeyi yaz: **dil** (python, c, "
-                    "powershell...), **girdi/çıktı** (ne alıyor, ne döndürüyor) ve **kısıt** "
-                    "(hız, bellek, sürüm). Model bağlıysa tam kodu üretirim; şu an yerel motor "
-                    "modundayım, bu yüzden dil kartından başlıyorum:\n\n"
-                    + (search("python", 1)[0][1].body if search("python", 1) else ""))
+            intro = ("Kod isteğini aldım. En iyi sonuç için üç şeyi yaz: **dil** (python, c, "
+                     "powershell...), **girdi/çıktı** (ne alıyor, ne döndürüyor) ve **kısıt** "
+                     "(hız, bellek, sürüm). Şu an kendi motorumdayım; bu yüzden dil kartından "
+                     "başlıyorum:\n\n")
+            seed = self._search_kb("python", 1)
+            return intro + (seed[0][1].body if seed else "")
 
-        # 8b) yaratıcı yazma
         if any(k in n for k in ("siir yaz", "hikaye yaz", "masal yaz", "sarki yaz", "deneme yaz")):
             konu = next((w for w in norm(t).split() if fold(w) not in _STOP), "gün")
             return (f"**{konu}** üzerine kısa bir şablon:\n\n"
@@ -617,10 +637,14 @@ class AnswerEngine:
                     "Bu bir kalıp; asıl metin için bana **ölçü** (hece/uyak), **ton** (hüzünlü, "
                     "umutlu, alaycı) ve **uzunluk** ver, ona göre kurarım.")
 
-        # 9) her şey başarısız -> yapılı cevap (asla boş değil)
-        return _fallback(t)
+        return _fallback(
+            t,
+            use_kb=self.profile.use_kb,
+            use_morph=self.profile.use_morph,
+            search_limit=max(1, self.profile.search_depth),
+            code_bias=self.profile.code_bias,
+        )
 
-    # -- yardımcı ---------------------------------------------------
     def morph(self, word: str) -> str:
         try:
             r = MO.analyze(word)
