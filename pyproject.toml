@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "nexus-ai"
-version = "1.4.0"
+version = "1.4.1"
 description = "Terminal-based local AI assistant with its own engine - no external model"
 readme = "README.md"
 license = { text = "MIT" }
