@@ -361,8 +361,10 @@ def _dotnet_project(proj_ext: str) -> Builder:
             text = text.replace("    <ImplicitUsings>enable</ImplicitUsings>\n", "")
         proj.write_text(text, encoding="utf-8")
         return Plan("dotnet", [
-            Step([dotnet, "build", proj.name, "-nologo", "-v", "q", "-o", "out",
-                  "-nodeReuse:false", "-p:TreatWarningsAsErrors=false"], "compile"),
+            Step([dotnet, "build", proj.name, "-nologo", "-v", "q", "-o", "out"]
+                 + (["--disable-build-servers"] if major >= 7 else [])
+                 + ["-nodeReuse:false", "-p:UseSharedCompilation=false",
+                    "-p:TreatWarningsAsErrors=false"], "compile"),
             Step([dotnet, str(workdir / "out" / "nexusapp.dll")]),
         ])
     return build
@@ -674,6 +676,10 @@ def _child_env() -> Dict[str, str]:
         "DOTNET_NOLOGO": "1",
         "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1",
         "DOTNET_CLI_UI_LANGUAGE": "en",
+        # Arka planda RAM tutan derleme sunucuları / düğümleri bırakma.
+        "DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER": "1",
+        "MSBUILDDISABLENODEREUSE": "1",
+        "UseSharedCompilation": "false",
         "VSLANG": "1033",
         "NO_COLOR": "1",
     })
