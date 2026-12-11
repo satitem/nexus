@@ -18,6 +18,7 @@ from typing import Dict, List, Optional, Tuple
 from . import facts as FA
 from . import morphology as MO
 from .models import NexusModel, default_model
+from . import wordbank as WB
 
 # ---------------------------------------------------------------- yardımcılar
 
@@ -204,11 +205,11 @@ KB: List[Entry] = [
           "tokenı tahmin edecek şekilde eğitilir. Küçük cihazda sığması için nicemleme "
           "(quantization) ve küçük bağlam penceresi kullanılır. Ben ise n-gram + retrieval "
           "tabanlıyım, eğitilmiş bir sinir ağı değilim."),
-    Entry("ram", ("ram", "bellek kullanimi", "512 mb", "bellek tasarrufu"),
-          "Bellek tasarrufu: sözlüğü tek kopya tut (intern), geçmişi kısalt (max_history), "
-          "num_ctx'i küçük tut, büyük listelerde generator kullan, indeksleri ters çevrilebilir "
-          "tut, önbelleği sınırla (LRU). 512 MB hedefi için model ağırlığı + bağlam + sözlük "
-          "toplamı bütçelenir."),
+    Entry("ram", ("ram", "bellek kullanimi", "bellek tasarrufu", "ram siniri"),
+          "Bellek yönetimi: veriyi tembel (lazy) yükle, büyük listeleri jeneratörle işle, "
+          "gerekli olmayan geçmişi temizle ve büyük sözlükleri diskten parçalı oku. "
+          "Sabit 512 MB/1 GB/2 GB sınırı yerine kullanım senaryosuna göre dinamik kaynak "
+          "kullanımı uygulanır."),
     # --- genel bilgi
     Entry("matematik", ("matematik", "denklem", "turev", "integral", "olasilik"),
           "Temel çerçeve: tanım -> örnek -> kural -> uygulama. Türev değişim hızı, integral "
@@ -554,8 +555,11 @@ class AnswerEngine:
                 e = next(x for x in KB if x.topic == topic)
                 extra = ""
                 if topic == "kelime sayisi":
+                    wb = WB.stats()
                     extra = (f"\n\nŞu an yüklü kök sayısı: **{len(MO.ROOTS)}**.\n"
-                             f"Gömülü olgu tablosu: **{FA.size()}** kayıt.")
+                             f"Gömülü olgu tablosu: **{FA.size()}** kayıt.\n"
+                             f"Sıkıştırılmış kelime bankası: **{wb.get('kelime', 0):,}** kelime · "
+                             f"**{wb.get('kök', 0):,}** kök · **{wb.get('parça', 0)}** parça.")
                 return e.body + extra
 
         if any(k in n for k in ("sinirlarin", "sinirin ne", "ne yapamazsin",

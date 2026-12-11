@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "nexus-ai"
-version = "1.4.1"
+version = "1.4.3"
 description = "Terminal-based local AI assistant with its own engine - no external model"
 readme = "README.md"
 license = { text = "MIT" }
@@ -24,6 +24,12 @@ dependencies = [
 
 [project.scripts]
 nexus = "nexus.main:main"
+
+[tool.hatch.build]
+include = [
+    "nexus/data/wordbank/*.json.gz",
+    "nexus/data/wordbank/metadata.json",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["nexus"]

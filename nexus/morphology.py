@@ -467,7 +467,7 @@ def detect_language(word: str) -> str:
     return "tr" if set(tr_lower(word)) & TR_CHARS else "auto"
 
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=None)
 def analyze(word: str, language: str = "auto") -> MorphResult:
     """Kelimeyi analiz eder. language: 'tr', 'en' veya 'auto'."""
     word = word.strip()

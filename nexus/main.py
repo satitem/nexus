@@ -65,8 +65,8 @@ def _ask_web(text: str, note: str) -> Optional[str]:
         return None
     if found is None:
         err = W.last_error()
-        ui.console.print('[dim]Web’den sonunç gelmedi%s — yerel motorla devam ediyorum.[/dim]\n'
-                         % note if False else (' (%s)' % err if err else '')))
+        detail = ' (hata: %s)' % err if err else ''
+        ui.console.print('[dim]Web’den sonuç gelmedi%s — yerel motorla devam ediyorum.[/dim]\n' % detail)
         return None
     return W.render(found)
 
@@ -133,7 +133,7 @@ def chat_loop(model: M.NexusModel, web_enabled: bool = True) -> None:
             rendered = _ask_web(text, 'Yerel kayıtta güçlü eşleşme yok — web’e soruyorum…')
             if rendered:
                 ui.console.print()
-                ui.show_markdown(rendered)
+                ui.console.print(ui.Markdown(rendered))
                 ui.console.print()
                 engine.history.append((text, rendered))
                 continue
@@ -148,7 +148,7 @@ def chat_loop(model: M.NexusModel, web_enabled: bool = True) -> None:
             rendered = _ask_web(text, 'Bilgi tabanımda yok — web’e bakıyorum…')
             if rendered:
                 ui.console.print()
-                ui.show_markdown(rendered)
+                ui.console.print(ui.Markdown(rendered))
                 ui.console.print()
 
     ui.console.print('[cyan]Görüşmek üzere![/cyan]')

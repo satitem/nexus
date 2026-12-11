@@ -8,9 +8,9 @@ nesnesi olarak ~60-90 bayt yer kaplar; 500 bin kelime ~45 MB, 5 milyon
 kelime ~450 MB ve üstüne sözlük/liste yapıları biner).
 
 Bu modül kelimeleri **SQLite** dosyasında tutar:
-  * RAM'de yalnızca küçük bir sayfa önbelleği kalır (`PRAGMA cache_size`),
   * arama B-tree indeksiyle diskten yapılır (mikrosaniyeler),
-  * 2 GB RAM sınırı olan bir makinede milyonlarca kelime sorunsuz durur.
+  * veriyi RAM'e topluca almadan çalışır,
+  * RAM sabit üst sınırına bağlı kalmadan milyonlarca kelimeyi diskten yönetir.
 
 Kelime kaynağı
 --------------
@@ -49,8 +49,6 @@ DEFAULT_DB = os.path.join(
     "vocab.db",
 )
 
-# SQLite'ın RAM'de tutacağı sayfa önbelleği (negatif = KiB). 8 MB yeterli.
-CACHE_KIB = 8192
 MAX_WORD_LEN = 26
 
 _SCHEMA = """
@@ -74,7 +72,6 @@ def connect(db_path: str = DEFAULT_DB) -> sqlite3.Connection:
     if parent:
         os.makedirs(parent, exist_ok=True)
     con = sqlite3.connect(db_path)
-    con.execute(f"PRAGMA cache_size=-{CACHE_KIB}")
     con.execute("PRAGMA journal_mode=WAL")
     con.execute("PRAGMA synchronous=NORMAL")
     con.executescript(_SCHEMA)
@@ -347,14 +344,13 @@ class Vocab:
 
 
 # ---------------------------------------------------------------------------
-# RAM tahmini — "2 GB'a kaç kelime sığar?"
 # ---------------------------------------------------------------------------
-def ram_estimate(budget_mb: int = 2048) -> Dict[str, object]:
+def ram_estimate(budget_mb: int = 0) -> Dict[str, object]:
     """Kelime başına gerçek maliyeti ölçer ve bütçeye kaç kelime sığdığını verir.
 
     İki senaryo karşılaştırılır:
       * `set`  : tüm kelimeler Python `set[str]` içinde (klasik yaklaşım)
-      * `sqlite`: disk indeksi + 8 MB sayfa önbelleği (bu modülün yaptığı)
+      * `sqlite`: disk indeksi + tembel (lazy) erişim (bu modülün yaptığı)
     """
     import sys
 
@@ -370,8 +366,7 @@ def ram_estimate(budget_mb: int = 2048) -> Dict[str, object]:
         "budget_mb": budget_mb,
         "bytes_per_word_in_set": round(total_set, 1),
         "words_in_ram_set": int(usable / total_set),
-        "sqlite_ram_mb": CACHE_KIB / 1024,
-        "sqlite_words": "disk sınırına kadar (RAM sabit ~%d MB)" % (CACHE_KIB // 1024),
+        "sqlite_words": "disk sınırına kadar (RAM, işletim sistemi tarafından dinamik yönetilir)",
     }
 
 

@@ -463,7 +463,7 @@ _GENERAL: List[Tuple[List[str], str]] = [
     (['api'], "API, iki yazılımın birbirine tanımlı kurallarla istek göndermesini sağlayan arayüzdür."),
     (['veritabani'], "Veritabanı, veriyi düzenli biçimde saklayıp hızlı sorgulamaya izin veren sistemdir."),
     (['sqlite'], "SQLite, sunucu gerektirmeyen, tek dosyada çalışan gömülü bir ilişkisel veritabanıdır."),
-    (['ram', 'ne kadar'], "Bu sürümde nexus 2 GB RAM sınırına göre yapılandırılmıştır; yerel motor ~200 KB, sözlük ve model ayrı hesaplanır."),
+    (['ram', 'ne kadar'], "Bu sürümde nexus sabit bir RAM üst sınırı koymaz; kullanım aktif modele ve yüklü verilere göre dinamik olarak değişir."),
 ]
 
 

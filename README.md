@@ -2,7 +2,7 @@
 
 Terminalde çalışan, tamamen yerel (offline) AI asistanı.
 
-**Kendi motoru var. Dış model yok, API anahtarı yok, bulut yok, internet yok.**
+**Kendi motoru var. Dış model yok, API anahtarı yok, bulut yok. Yerel öncelikli çalışır; istenirse /web ile doğrulama amaçlı web kaynağına bakabilir.**
 
 ```
  ███╗   ██╗███████╗██╗  ██╗██╗   ██╗███████╗
@@ -16,7 +16,7 @@ Terminalde çalışan, tamamen yerel (offline) AI asistanı.
 ## Özellikler
 - Tamamen yerel çalışma: ağ bağlantısı ve bulut servisi gerekmez.
 - Kendi motoru ile yanıt üretimi: olgu + bilgi kartı + morfoloji + aritmetik.
-- Hafif bellek kullanımı: veri katmanı < 1 MB, taban Python belleği ~25 MB.
+- Ölçeklenebilir veri katmanı: büyük kelime bankası `.json.gz` parçalarıyla diskte tutulur, veriler ihtiyaç oldukça yüklenir.
 - Terminal dostu kullanım: Rich + prompt_toolkit, akışkan çıktı, komutlar.
 
 ## Model tablosu
@@ -71,9 +71,18 @@ nexus --morph evlendirecekler
 |---|---|
 | `/morph <kelime>` | Kelimeyi kök + eklerine ayırır |
 | `/models` | Model değiştirir |
+| `/web on|off|test` | Web katmanını açar/kapatır, üç kaynağı test eder |
 | `/clear` | Ekranı temizler |
 | `/help` | Yardım ekranı |
 | `/exit` | Çıkış |
 
 ## Lisans
 MIT — bkz. [LICENSE](LICENSE)
+
+
+## Kelime bankası ve lisans
+- `nexus/data/wordbank/` altında 150.000 benzersiz Türkçe kelime, kök ve ek zinciri bilgisi `.json.gz` parçaları halinde tutulur.
+- Kayıt alanları: `kelime`, `kök`, `ekler` (ör. `ev-len-dir-ecek-ler`), `tür`.
+- Kaynak: Kaikki.org Turkish Wiktionary dökümü — https://kaikki.org/dictionary/Turkish/
+- Lisans: Wiktionary verisi **CC BY-SA 3.0 / GFDL**.
+- Dağıtım özeti ve sayımlar: `nexus/data/wordbank/metadata.json`.
