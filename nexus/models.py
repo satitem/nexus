@@ -7,7 +7,7 @@ yanıtın ne kadar ayrıntılı olacağını belirlerler.
 
 Hepsi aynı çekirdeği paylaşır:
   * olgu tablosu   (facts.py — 660 kayıt)
-  * bilgi kartları (knowledge.py — 105 kart)
+  * bilgi kartları (answer.py — 57 kart)
   * morfoloji      (morphology.py — 1540 kök)
   * aritmetik      (answer.py — ifade değerlendirici)
 
