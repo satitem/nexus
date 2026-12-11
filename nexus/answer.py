@@ -205,7 +205,7 @@ KB: List[Entry] = [
           "tokenı tahmin edecek şekilde eğitilir. Küçük cihazda sığması için nicemleme "
           "(quantization) ve küçük bağlam penceresi kullanılır. Ben ise n-gram + retrieval "
           "tabanlıyım, eğitilmiş bir sinir ağı değilim."),
-    Entry("ram", ("ram", "bellek kullanimi", "bellek tasarrufu", "ram siniri"),
+    Entry("ram", ("ram", "bellek kullanimi", "bellek tasarrufu", "ram siniri", "bellek yonetimi"),
           "Bellek yönetimi: veriyi tembel (lazy) yükle, büyük listeleri jeneratörle işle, "
           "gerekli olmayan geçmişi temizle ve büyük sözlükleri diskten parçalı oku. "
           "Sabit 512 MB/1 GB/2 GB sınırı yerine kullanım senaryosuna göre dinamik kaynak "
