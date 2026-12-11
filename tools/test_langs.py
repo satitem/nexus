@@ -37,7 +37,7 @@ for _stream in (sys.stdout, sys.stderr):
             pass
 
 from nexus import langs, runner  # noqa: E402
-from nexus.langs import PARAM_TESTS, TASKS, render_param  # noqa: E402
+from nexus.langs import PARAM_TESTS, TASKS, expected_for, render_param  # noqa: E402
 
 Case = Tuple[str, str, str, str]   # (dil, test adı, kod, beklenen)
 
@@ -49,7 +49,7 @@ def build_cases(pack, task_filter: Optional[List[str]], with_param: bool) -> Lis
             continue
         code = pack.snippets.get(task.key)
         if code:
-            cases.append((pack.key, task.key, code, task.expected))
+            cases.append((pack.key, task.key, code, expected_for(pack, task)))
     if with_param:
         for n, (tpl, a, b, cond, expected) in enumerate(PARAM_TESTS, 1):
             if task_filter and tpl not in task_filter:

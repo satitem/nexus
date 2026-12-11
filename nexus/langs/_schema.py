@@ -44,6 +44,7 @@ class Task:
     description: str            # programın ne yaptığı (Türkçe)
     expected: str               # tam stdout (satırlar \n ile; sonda \n yok; yalnızca ASCII)
     triggers: Tuple[str, ...]   # algılama anahtarları (küçük harf, ASCII'ye indirgenmiş)
+    expected_base1: str = ""    # dizileri 1'den başlatan dillerde (index_base == 1) beklenen çıktı
 
 
 TASKS: Tuple[Task, ...] = (
@@ -103,9 +104,11 @@ TASKS: Tuple[Task, ...] = (
          "gcd(48, 18) = 6",
          ("ebob", "obeb", "gcd", "en buyuk ortak bolen", "oklid")),
     Task("binsearch", "İkili arama",
-         "Sıralı [1, 3, 5, 7, 9, 11] dizisinde 7'yi ikili aramayla bulur ve indeksini (0 tabanlı) yazar.",
+         "Sıralı [1, 3, 5, 7, 9, 11] dizisinde 7'yi ikili aramayla bulur ve dilin doğal indeksini yazar "
+         "(0 tabanlı dillerde 3, dizileri 1'den başlatan dillerde 4).",
          "Bulundu: indeks 3",
-         ("ikili arama", "binary search", "binsearch")),
+         ("ikili arama", "binary search", "binsearch"),
+         expected_base1="Bulundu: indeks 4"),
     Task("palindrome", "Palindrom denetimi",
          "\"kayak\" kelimesinin palindrom olup olmadığını denetler ve sonucu yazar.",
          "kayak bir palindrom",
@@ -218,6 +221,7 @@ class LangPack:
     run_cmd: str = ""             # gösterilecek komut: "python main.py"
     toolchain: str = ""           # gereken araç: "Python 3 (python.org)"
     comment: str = "#"            # satır yorumu öneki
+    index_base: int = 0           # dizilerin doğal ilk indeksi (Lua, R, Julia, Fortran ... için 1)
 
     # --- sabit görevler: görev anahtarı -> kod
     snippets: Dict[str, str] = field(default_factory=dict)
@@ -256,6 +260,13 @@ class LangPack:
             val = getattr(self, attr)
             rows.append((label, str(val) if val else "-"))
         return rows
+
+
+def expected_for(pack: LangPack, task: Task) -> str:
+    """Bu dil için görevin beklenen çıktısı (indeks tabanına göre)."""
+    if pack.index_base == 1 and task.expected_base1:
+        return task.expected_base1
+    return task.expected
 
 
 # --------------------------------------------------------------------------
@@ -300,7 +311,9 @@ def render_param(pack: LangPack, template_key: str, a: int, b: int,
 # --------------------------------------------------------------------------
 # Doğrulama
 # --------------------------------------------------------------------------
-_ALIAS_OK = set("abcdefghijklmnopqrstuvwxyz0123456789+#. -")
+# Takma adlar textutil.fold() çıktısı biçiminde olmalı: nokta ve tire boşluğa döner
+# ("vb.net" -> "vb net", "node.js" -> "node js").
+_ALIAS_OK = set("abcdefghijklmnopqrstuvwxyz0123456789+# ")
 
 
 def _non_ascii_outside_comments(code: str, comment: str) -> List[str]:
@@ -327,8 +340,10 @@ def validate(pack: LangPack, module_key: str = "") -> List[str]:
     if not pack.aliases:
         p.append(f"{k}: aliases boş")
     for al in pack.aliases + pack.weak_aliases:
-        if not al or al != al.lower() or any(ch not in _ALIAS_OK for ch in al):
-            p.append(f"{k}: alias '{al}' küçük harf/ASCII olmalı")
+        if not al or al != al.strip() or "  " in al or any(ch not in _ALIAS_OK for ch in al):
+            p.append(f"{k}: alias '{al}' fold() biçiminde olmalı (yalnızca a-z 0-9 + # ve tek boşluk)")
+    if pack.index_base not in (0, 1):
+        p.append(f"{k}: index_base 0 ya da 1 olmalı")
     for attr in ("fence", "creator", "paradigm", "typing", "execution", "memory", "used_for",
                  "tooling", "ext", "version", "filename", "run_cmd", "toolchain"):
         if not getattr(pack, attr):

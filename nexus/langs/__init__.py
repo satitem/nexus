@@ -11,12 +11,13 @@ import importlib
 from typing import Dict, List, Optional, Tuple
 
 from ._schema import (EXTRA_KEYS, META_FIELDS, PARAM_KEYS, PARAM_TESTS, SYNTAX_KEYS, TASK_BY_KEY,
-                      TASK_KEYS, TASKS, LangPack, Task, render_cond, render_param, validate)
+                      TASK_KEYS, TASKS, LangPack, Task, expected_for, render_cond, render_param,
+                      validate)
 
 __all__ = [
     "LANG_KEYS", "LangPack", "Task", "TASKS", "TASK_KEYS", "TASK_BY_KEY", "PARAM_KEYS",
     "PARAM_TESTS", "SYNTAX_KEYS", "EXTRA_KEYS", "META_FIELDS", "all_packs", "get", "find",
-    "keys", "problems", "render_param", "render_cond", "validate", "alias_table",
+    "keys", "problems", "render_param", "render_cond", "validate", "alias_table", "expected_for",
 ]
 
 # Gösterim sırası: yaygınlıktan özele.
