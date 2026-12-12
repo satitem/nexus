@@ -122,7 +122,8 @@ def encode(score: Score) -> str:
     return "\n".join(out) + "\n"
 
 
-_NOTE_RX = re.compile(r"^(r|-?\d{2,3}) (\d{1,2}(?:/\d{1,2})?)(?: (\S+))?$")
+# hece harfle başlamalı: bozuk ağ çıktısındaki "340 8 8" gibi satırlar atlanır
+_NOTE_RX = re.compile(r"^(r|\d{3}) (\d{1,2}(?:/\d{1,2})?)(?: ([^\W\d_][^\s]*))?$")
 
 
 def parse(text: str, limit: int = 4000) -> Score:

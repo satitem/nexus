@@ -95,7 +95,7 @@ class ScoreTest(unittest.TestCase):
                                                     S.Note(318, Fraction(1, 4), "ber")])
         txt = S.encode(sc)
         self.assertEqual(S.encode(S.parse(txt)), txt)
-        noisy = txt + "çöp satır\n999 8\n327 0\n327 9/1\n♪ makam:rast\n296 4\n"
+        noisy = txt + "çöp satır\n999 8\n327 0\n327 9/1\n340 8 8\n34 8\n♪ makam:rast\n296 4\n"
         back = S.parse(noisy)
         self.assertEqual(len(back.notes), 4)                   # bozuk satırlar ve ikinci eser atlandı
         self.assertEqual(back.lyrics_lines(), ["Bir", "haber"])          # bölüm etiketi satır böler
