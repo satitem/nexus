@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "nexus-ai"
-version = "1.4.1"
-description = "Terminal-based local AI assistant with its own engine - no external model"
+version = "1.5.0"
+description = "Terminal-based local AI assistant with its own rule-based engine: 35 programming languages, procedural text-to-video and text-to-3D, 60k-word vocabulary"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.8"
-keywords = ["ai", "terminal", "assistant", "tui", "morphology", "turkish"]
+keywords = ["ai", "terminal", "assistant", "tui", "morphology", "turkish", "code-generation", "3d", "video", "gif"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",

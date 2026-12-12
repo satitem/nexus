@@ -1,8 +1,9 @@
 # nexus 🧠⚡
 
-Terminalde çalışan, tamamen yerel (offline) AI asistanı.
+Terminalde çalışan, tamamen yerel AI asistanı.
 
-**Kendi motoru var. Dış model yok, API anahtarı yok, bulut yok, internet yok.**
+**Kendi motoru var. Dış model yok, API anahtarı yok, bulut yok.** İnternet yalnızca sen
+istersen (web araması) kullanılır; `--offline` ile tamamen kapatılır.
 
 ```
  ███╗   ██╗███████╗██╗  ██╗██╗   ██╗███████╗
@@ -13,29 +14,153 @@ Terminalde çalışan, tamamen yerel (offline) AI asistanı.
  ╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝
 ```
 
-## Özellikler
-- Tamamen yerel çalışma: ağ bağlantısı ve bulut servisi gerekmez.
-- Kendi motoru ile yanıt üretimi: olgu + bilgi kartı + morfoloji + aritmetik.
-- Hafif bellek kullanımı: veri katmanı < 1 MB, taban Python belleği ~25 MB.
-- Terminal dostu kullanım: Rich + prompt_toolkit, akışkan çıktı, komutlar.
+## 1.5.0'da neler yeni?
 
-## Model tablosu
+- **35 programlama dili** — her dilde 14 hazır görev (fibonacci, asal sayılar, sıralama, sınıf,
+  dosya, hata yakalama, ikili arama...), döngü üretici ("go'da 1'den 100'e kadar çift sayıları
+  topla"), sözdizimi örnekleri, dil kartları ve karşılaştırmalar. Üretilen kod `/calistir` ile bu
+  bilgisayarda çalıştırılabilir.
+- **İki yeni model:** **nexus-video** (metinden GIF/MP4) ve **nexus-3d** (metinden OBJ/STL/glTF +
+  3B görüntüleyici). İkisi de prosedüreldir — kurallarla çizer, sinir ağı değildir.
+- **60.000 kelimelik sözlük** — 24.000 Türkçe, 26.000 İngilizce, 10.000 programlama terimi;
+  yazım önerisi ("pyhton" → "python"), tamamlama, anagram.
+- **Web**: Vikipedi / DuckDuckGo araması ve sayfa özetleme (`/web`, `/oku`), tek dosyalık web
+  sayfası üretimi (`/sayfa`: 33 tür — portföy, menü, hesap makinesi, yılan oyunu, XOX...).
+- **Geliştirici araçları**: base64, hash, UUID, JSON, regex, birim çevirme, tarih, renk, HTTP
+  kodları, portlar, chmod, cron, alt ağ, sayı araçları, karmaşıklık tablosu.
+- **402 bilgi kartı** — 57 klasik + 345 yeni (algoritmalar, yazılım mühendisliği, web, veri ve
+  sistemler, oyun/3B/yapay zekâ, 60+ yaygın hata mesajının nedeni ve çözümü).
 
-| # | Model | Alt sistemler | RAM (yaklaşık) |
-|---|---|---|---:|
-| 1 | `nexus-mini` | olgu + aritmetik | ~26 MB |
-| 2 | `nexus-core` | hepsi | ~27 MB |
-| 3 | `nexus-code` | kod önceliği | ~28 MB |
-| 4 | `nexus-deep` | geniş arama | ~29 MB |
+## Modeller
 
-## Alt sistem tablosu
+| # | Model | Tür | Ne yapar |
+|---|---|---|---|
+| 1 | `nexus-mini` | sohbet | olgu + aritmetik + geliştirici araçları + sözlük; dosya üretmez, en hızlısı |
+| 2 | `nexus-core` | sohbet | tüm beceriler (varsayılan); web yalnızca açıkça istenince |
+| 3 | `nexus-code` | sohbet | 35 dilde kod; yerelde cevap yoksa (web açıksa) Vikipedi'ye bakar |
+| 4 | `nexus-deep` | sohbet | en geniş kart araması + web yedeği |
+| 5 | `nexus-video` | video | her mesaj bir video istemi → GIF (ffmpeg varsa MP4) + PNG afiş |
+| 6 | `nexus-3d` | 3B | her mesaj bir 3B istem → OBJ+MTL, STL, glTF, PNG, HTML görüntüleyici |
 
-| Dosya | Görev |
+## Kullanım
+
+```bash
+nexus                          # model seçip sohbet
+nexus -m 3                     # nexus-code ile başla
+nexus --kod "rust'ta asal sayı bulan program yaz"
+nexus --video "gün batımında denizde yüzen bir tekne" --saniye 5 --mp4
+nexus --3d "bir masa ve dört sandalye"
+nexus --sayfa "Gubi Kafe için menü sayfası"
+nexus --diller                 # 35 dil + bu bilgisayarda kurulu derleyiciler
+nexus --offline                # web erişimi tamamen kapalı
+nexus --cikti D:\ciktilar      # üretilen dosyaların klasörü
+python -m nexus.video --yetenekler
+python -m nexus.three_d "kırmızı simit" --ac
+```
+
+USB'den: `terminal.bat` (çıktılar USB'deki `ciktilar` klasörüne yazılır).
+
+## Komutlar
+
+| Komut | Açıklama |
 |---|---|
-| `facts.py` | Hazır olgu tablosu (kısa doğrudan yanıtlar) |
-| `knowledge.py` | Bilgi kartları ve dil/kavram açıklamaları |
-| `morphology.py` | Türkçe/İngilizce kök + ek çözümlemesi |
-| `answer.py` | Yönlendirme, arama, aritmetik ve yanıt çerçevesi |
+| `/calistir` | Son üretilen kodu bu bilgisayarda çalıştırır (onay ister; `-y` onaysız) |
+| `/diller` | 35 dili ve kurulu derleyicileri listeler |
+| `/video <istek>` | Video üretir (GIF, ffmpeg varsa MP4) |
+| `/3d <istek>` | 3B model üretir |
+| `/sayfa <istek>` | Web sayfası üretir |
+| `/ac` | Son üretilen dosyayı açar (sayfa, 3B görüntüleyici, video) |
+| `/web <sorgu>` | Webde arar · `/web ac` · `/web kapat` · `/web durum` |
+| `/oku <adres>` | Bir web sayfasını okuyup özetler |
+| `/sozluk <kelime>` | Sözlükte arar, yazım önerir |
+| `/morph <kelime>` | Kelimeyi kök + eklerine ayırır |
+| `/models` | Model değiştirir (6 model) |
+| `/clear` · `/help` · `/exit` | Temizle · yardım · çıkış |
+
+Sohbette doğal dille de yazabilirsin: "python'da fibonacci yaz", "bunu rust'a çevir", "go ve
+rust farkı", "kotlin'de for döngüsü", "404 ne demek", "5 km kaç mil", "3d kırmızı küp yap",
+"dönen küp videosu", "portföy sitesi yap", "internette ara: yapay zeka".
+
+## 35 dil
+
+Görev programlarının hepsi beklenen çıktıyla karşılaştırılarak test edilir
+(`python tools/test_langs.py`). Derleyicisi kurulu olmayan diller elle satır satır
+(masa kontrolüyle) doğrulandı; bu dillerde küçük hatalar kalmış olabilir.
+
+| Dil | Anahtar | Yıl | Geliştirme bilgisayarında |
+|---|---|---|---|
+| Python | `python` | 1991 | ✅ çalıştırıldı |
+| JavaScript | `javascript` | 1995 | ✅ node |
+| TypeScript | `typescript` | 2012 | ✅ node |
+| Java | `java` | 1995 | ✅ javac |
+| C | `c` | 1972 | ✅ MSVC |
+| C++ | `cpp` | 1985 | ✅ MSVC |
+| C# | `csharp` | 2000 | ✅ dotnet |
+| Go | `go` | 2009 | masa kontrolü |
+| Rust | `rust` | 2015 | ✅ rustc |
+| Kotlin | `kotlin` | 2011 | ✅ kotlinc |
+| Swift | `swift` | 2014 | masa kontrolü |
+| PHP | `php` | 1995 | masa kontrolü |
+| Ruby | `ruby` | 1995 | masa kontrolü |
+| Dart | `dart` | 2011 | ✅ dart |
+| Lua | `lua` | 1993 | masa kontrolü |
+| Luau (Roblox) | `luau` | 2019 | masa kontrolü |
+| GDScript (Godot) | `gdscript` | 2014 | masa kontrolü |
+| R | `r` | 1993 | masa kontrolü |
+| Julia | `julia` | 2012 | masa kontrolü |
+| Perl | `perl` | 1987 | ✅ perl |
+| Scala | `scala` | 2004 | masa kontrolü |
+| Haskell | `haskell` | 1990 | masa kontrolü |
+| Elixir | `elixir` | 2012 | masa kontrolü |
+| Clojure | `clojure` | 2007 | masa kontrolü |
+| F# | `fsharp` | 2005 | ✅ dotnet fsi |
+| Zig | `zig` | 2016 | masa kontrolü |
+| Nim | `nim` | 2008 | masa kontrolü |
+| VB.NET | `vbnet` | 2002 | ✅ dotnet |
+| Fortran | `fortran` | 1957 | masa kontrolü |
+| Pascal (Free Pascal) | `pascal` | 1970 | masa kontrolü |
+| Assembly (x86-64 NASM, Linux) | `assembly` | 1949 | masa kontrolü |
+| SQL (SQLite) | `sql` | 1974 | ✅ sqlite3 |
+| Bash | `bash` | 1989 | ✅ Git Bash |
+| PowerShell | `powershell` | 2006 | ✅ Windows PowerShell 5.1 |
+| Batch (cmd.exe) | `batch` | 1981 | ✅ cmd |
+
+`/calistir` kodu senin derleyicilerinle çalıştırır. **Bu bir güvenlik kum havuzu değildir**:
+kod senin kullanıcı yetkilerinle çalışır, güvenmediğin kodu çalıştırma.
+
+## nexus-video ve nexus-3d
+
+İkisi de saf Python'dur, ek kütüphane gerekmez, sinir ağı kullanmaz.
+
+- **nexus-video**: istemi bir sözlükle çözer (gün doğumu/batımı, gece, uzay, sualtı, deniz,
+  şehir, orman, çöl; yağmur, kar, fırtına, gökkuşağı, havai fişek, kuzey ışıkları; tekne, araba,
+  roket, kuş, balık, çöp adam...; tırnak içindeki yazılar; kamera hareketleri; piksel, neon, eski
+  film, sinematik stiller; "önce..., sonra..." ile çoklu çekim; nexus-3d ile 3B çekimler) ve
+  sahneyi kare kare çizer. Varsayılan 4 sn · 12 fps · 320×180; en çok 12 sn, 24 fps, 640×360.
+  MP4 için `ffmpeg` gerekir (yoksa GIF üretilir).
+- **nexus-3d**: 65 şekil/nesne (küp, küre, simit, dişli çark, merdiven, vazo, ev, ağaç, masa,
+  sandalye, roket, robot, kale, satürn, labirent, şehir, arazi, molekül, DNA, 3B yazı...),
+  sayılar, renkler, boyutlar ve yerleşimler. STL'de 1 birim = 1 cm.
+
+Dosyalar varsayılan olarak `~/nexus-ciktilar/` altına (ya da `NEXUS_OUT` / `--cikti`) yazılır.
+
+## Web erişimi ve gizlilik
+
+nexus internete yalnızca şu durumlarda çıkar: `/web`, `/oku` ya da "internette ara: ..." gibi
+açık bir istek; ve nexus-code/nexus-deep'te yerel cevap olmayan "X nedir" sorularında Vikipedi
+özeti. Gönderilen tek şey sorgu ya da adrestir; kimliğini belirten bir bilgi gönderilmez. Yerel
+ağ adresleri (127.0.0.1, 192.168.x.x ...) güvenlik için açılmaz. `--offline` veya `/web kapat`
+ile tamamen kapanır.
+
+## Testler
+
+```bash
+python -B -m unittest discover -s tests -t .     # 393 birim testi
+python -B tools/test_langs.py                     # 35 dilin programlarını kurulu derleyicilerle çalıştırır
+python -B tools/build_vocab.py --report          # 60.000 kelimelik sözlüğü yerel kaynaklardan yeniden üretir
+```
+
+Windows'ta Türkçe konsol için `PYTHONUTF8=1` önerilir (`terminal.bat` bunu ayarlar).
 
 ## Kurulum
 
@@ -56,24 +181,7 @@ pip install --user --upgrade nexus-ai
 pip install --user --upgrade "git+https://github.com/satitem/nexus.git"
 ```
 
-## Kullanım
-```bash
-nexus
-nexus -m 2
-nexus -m nexus-code
-nexus --list
-nexus --morph evlendirecekler
-```
-
-## Komutlar
-
-| Komut | Açıklama |
-|---|---|
-| `/morph <kelime>` | Kelimeyi kök + eklerine ayırır |
-| `/models` | Model değiştirir |
-| `/clear` | Ekranı temizler |
-| `/help` | Yardım ekranı |
-| `/exit` | Çıkış |
+Gereksinim: Python 3.8+. Terminal arayüzü için `rich`, `prompt_toolkit`, `pygments` (kurulumla gelir).
 
 ## Lisans
 MIT — bkz. [LICENSE](LICENSE)
