@@ -17,7 +17,7 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
 
 ## 1.6.0'da neler yeni?
 
-- **Her modelin kendi sinir ağı — sıfırdan:** altı modelin her biri için ~10,8 milyon parametreli
+- **Her modelin kendi sinir ağı — sıfırdan:** sekiz modelin her biri için ~10,8 milyon parametreli
   küçük bir Transformer (d=384, 6 katman, 6 dikkat başı). Hazır ağırlık, dış model ya da API yok:
   mimari, veri hazırlama ve eğitim kodu bu depoda; ağlar rastgele başlangıçtan eğitilir.
 
@@ -26,6 +26,8 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
   | nexus-mini / core / deep | karakter dil modeli (Türkçe Vikipedi; deep 512 karakter bağlam) | kayıtlı tanımı olmayan "X nedir" sorusunda işaretli taslak |
   | nexus-code | karakter dil modeli (kaynak kod + 35 dil örneği) | şablonu olmayan kod isteğinde işaretli kod taslağı |
   | nexus-video / nexus-3d | kelime sınıflandırıcı (kendi sözlüklerinden üretilen hatalı/ekli kelimeler) | anlaşılmayan kelimeyi sözlüğe eşler ("kırmzı kübü" → kırmızı küp) |
+  | nexus-musix | nota dil modeli (SymbTr makam müziği) | her şarkıda melodiyi besteler |
+  | nexus-foto | piksel dil modeli (CIFAR-10/100, 200 renk palet) | her fotoğraf isteminde 32×32 fotoğrafı piksel piksel yazar |
 
   Eğitim: Kaggle TPU defteri `kaggle/nexus_sinir_egitim.ipynb` (her ağ için 10.000.000 adım hedefi,
   oturum dolunca kaydeder, sonraki sürümde kaldığı yerden devam eder) ya da
@@ -87,6 +89,7 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
 | 5 | `nexus-video` | video | her mesaj bir video istemi → MP4 + PNG afiş (istemde "gif" geçerse GIF de) |
 | 6 | `nexus-3d` | 3B | her mesaj bir 3B istem → OBJ+MTL, STL, glTF, PNG, HTML görüntüleyici |
 | 7 | `nexus-musix` | müzik | her mesaj bir şarkı istemi → makam + usul + güfte; MP3 (ffmpeg varsa) / WAV, MIDI, güfte (.lrc) |
+| 8 | `nexus-foto` | fotoğraf | her mesaj bir fotoğraf istemi → kendi sinir ağıyla 110 konuda 32×32 fotoğraf, 256×256 PNG (varsayılan 4 aday) |
 
 ## Kullanım
 
@@ -116,8 +119,9 @@ USB'den: `terminal.bat` (çıktılar USB'deki `ciktilar` klasörüne yazılır).
 | `/video <istek>` | Video üretir (MP4; "gif" yazılırsa GIF de) |
 | `/3d <istek>` | 3B model üretir |
 | `/muzik <istek>` | Şarkı besteler: makam, usul, tempo, çalgı, güfte (MP3/WAV, MIDI, .lrc) |
+| `/foto <istek>` | Fotoğraf üretir: kedi, at, gül, deniz, uçak ... (PNG; `/resim` da olur) |
 | `/sayfa <istek>` | Web sayfası üretir |
-| `/ac` | Son üretilen dosyayı açar (sayfa, 3B görüntüleyici, video, şarkı) |
+| `/ac` | Son üretilen dosyayı açar (sayfa, 3B görüntüleyici, video, şarkı, fotoğraf) |
 | `/web <sorgu>` | Webde arar |
 | `/web on` · `/web off` · `/web test` | Otomatik web katmanını açar / kapatır, bağlantıyı dener |
 | `/oku <adres>` | Bir web sayfasını okuyup özetler |
@@ -125,12 +129,12 @@ USB'den: `terminal.bat` (çıktılar USB'deki `ciktilar` klasörüne yazılır).
 | `/viki <konu>` | Yerel Türkçe Vikipedi'de arar (internetsiz) |
 | `/morph <kelime>` | Kelimeyi kök + eklerine ayırır |
 | `/sinir` · `/sinir yaz <metin>` · `/sinir eşle <kelimeler>` | Sinir ağlarının durumu · dil modeliyle devam yazdırma · video/3B ağıyla kelime eşleme |
-| `/models` | Model değiştirir (7 model) |
+| `/models` | Model değiştirir (8 model) |
 | `/clear` · `/help` · `/exit` | Temizle · yardım · çıkış |
 
 Sohbette doğal dille de yazabilirsin: "python'da fibonacci yaz", "bunu rust'a çevir", "go ve
 rust farkı", "kotlin'de for döngüsü", "404 ne demek", "5 km kaç mil", "3d kırmızı küp yap",
-"dönen küp videosu", "hicaz makamında bir şarkı yap", "portföy sitesi yap", "internette ara: yapay zeka".
+"dönen küp videosu", "hicaz makamında bir şarkı yap", "kedi fotoğrafı yap", "portföy sitesi yap", "internette ara: yapay zeka".
 
 ## 35 dil
 
@@ -217,6 +221,29 @@ Metinden Türkçe şarkı: `/muzik hicaz aksak hüzünlü`, `nexus --muzik "..."
   kural tabanlı besteci çalışır.
 - **Dürüst not:** insan sesiyle şarkı söyleme yoktur; melodiyi çalgı çalar, güfte zamanlı
   metin olarak verilir. Güfte verilmezse nexus kendi kısa dizelerini kullanır.
+
+## nexus-foto
+
+Türkçe istemden fotoğraf: `/foto kedi`, `nexus --foto "denizde gemi fotoğrafı"` ya da
+`python -m nexus.foto "9 tane at fotoğrafı" --tohum 7`.
+
+- **Kendi sinir ağı:** `nexus-foto` (~10,8 M parametre) fotoğrafı soldan sağa, yukarıdan aşağı
+  piksel piksel yazan bir dil modelidir. Her eğitim örneği tam bir fotoğraftır: 24 karakterlik
+  Türkçe konu adı + 32×32 = 1024 piksel; her piksel k-ortalamalarla bulunmuş 200 renklik paletten
+  bir "harf"tir. Ağ yalnızca palet renklerinden seçer; nexus sonucu 256×256'ya büyütür.
+- **Konular:** CIFAR-10 ve CIFAR-100'deki 110 sınıf, Türkçe adlarıyla: kedi, köpek, at, geyik,
+  kurbağa, kuş, uçak, araba, gemi, kamyon, elma, gül, ayçiçeği, deniz, dağ, orman, bulut, köprü,
+  kale, tren, tilki, aslan, kaplan ... Türkçe ekler anlaşılır ("köpeğin resmi", "atlar").
+- **Adet:** varsayılan 4 aday (ızgara PNG + her biri ayrı PNG); "9 tane", "iki", "bir tane" anlaşılır.
+- **Veri ve eğitim:** `python tools/foto_veri.py --kaynak cifar-10-binary.tar.gz cifar-100-binary.tar.gz
+  --cikti veri` (ikili sürümler; pickle açılmaz) + `python tools/sinir_egit.py --modeller nexus-foto`.
+  Eğitim pencereleri her zaman bir fotoğrafın başından başlar; CIFAR sınama fotoğraflarının beşte
+  biri eğitimde hiç görülmez ve yalnızca en iyi sınama kaybındaki ağırlık saklanır.
+- **Yedek:** ağ yoksa ya da konu ağın bilmediği bir şeyse sahne, nexus-video'nun kurallı çizim
+  motoruyla tek kare olarak çizilir (yanıtta açıkça yazar).
+- **Dürüst not:** 32×32 piksellik fotoğraflar küçüktür; büyütülünce bulanık görünür. Ağ konuyu
+  ve renk dağılımını öğrenir, ince ayrıntıyı değil. İstemdeki konu dışındaki ayrıntılar
+  ("gün batımında", "kırmızı") ağa iletilmez.
 
 ## Yerel Vikipedi
 
