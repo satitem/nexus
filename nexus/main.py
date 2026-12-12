@@ -12,8 +12,12 @@ from typing import List, Optional
 from . import __version__
 from . import models as M
 from . import ui
+from . import web as W
 from .answer import AnswerEngine
 from .artifacts import Reply
+
+# Yerel motor bu ifadelerle "bilmiyorum" der; web katmanı açıksa soru web'e sorulur (1.4.2+).
+_LOCAL_MISS = ("hazır bir kaydım yok", "hazir bir kaydim yok", "hazır tanım kaydım yok")
 
 
 def _utf8_console() -> None:
@@ -43,6 +47,37 @@ def _forced(engine: AnswerEngine, flag: str, mod, text: str) -> Optional[Reply]:
         return mod.handle(text, engine.state)
     finally:
         engine.state[flag] = old
+
+
+def _offline() -> bool:
+    return os.environ.get("NEXUS_OFFLINE", "").strip().lower() in ("1", "true", "evet", "yes")
+
+
+def _is_local_miss(reply: Reply) -> bool:
+    if reply.source != "engine":
+        return False
+    try:
+        if W.is_miss(reply.text):
+            return True
+    except Exception:
+        pass
+    return any(m in (reply.text or "") for m in _LOCAL_MISS)
+
+
+def _ask_web(text: str, note: str) -> Optional[str]:
+    """Otomatik web katmanı (web.py): bulursa gösterilecek Markdown'ı döner, bulamazsa None."""
+    ui.console.print("[dim]%s[/dim]" % note)
+    try:
+        found = W.lookup(text)
+    except Exception as exc:
+        ui.console.print("[yellow]Web katmanı hata verdi: %s[/yellow]" % exc)
+        return None
+    if found is None:
+        err = W.last_error()
+        detail = " (hata: %s)" % err if err else ""
+        ui.console.print("[dim]Web’den sonuç gelmedi%s — yerel cevapla devam ediyorum.[/dim]\n" % detail)
+        return None
+    return W.render(found)
 
 
 def _last_path(engine: AnswerEngine) -> Optional[str]:
@@ -160,16 +195,28 @@ def handle_command(text: str, engine: AnswerEngine, model: M.NexusModel, prompt)
         if wa is None:
             return None
         low = rest.lower()
+        if low in ("test", "dene"):
+            ui.console.print("[cyan]Web bağlantı testi:[/cyan]")
+            ui.console.print(W.probe())
+            ui.console.print()
+            return None
         if low in ("", "durum", "status"):
-            ui.console.print(wa.status(engine.state))
+            auto = "açık" if engine.state.get("web.auto") else "kapalı"
+            ui.console.print(f"Otomatik web katmanı: {auto} · " + wa.status(engine.state))
+            ui.console.print("[dim]Kullanım: /web on · /web off · /web test · /web <sorgu>[/dim]")
             return None
-        if low in ("ac", "aç", "on"):
+        if low in ("ac", "aç", "on", "1"):
+            if _offline():
+                ui.console.print("[yellow]--no-web / --offline ile başlatıldı; web açılamaz.[/yellow]")
+                return None
             wa.set_enabled(engine.state, True)
-            ui.console.print("[green]Web erişimi açık.[/green]")
+            engine.state["web.auto"] = True
+            ui.console.print("[green]Web katmanı açık:[/green] yerel kayıtta olmayan sorular internete sorulur.")
             return None
-        if low in ("kapat", "off"):
+        if low in ("kapat", "off", "0"):
             wa.set_enabled(engine.state, False)
-            ui.console.print("[yellow]Web erişimi kapalı (tamamen çevrimdışı).[/yellow]")
+            engine.state["web.auto"] = False
+            ui.console.print("[yellow]Web katmanı kapalı (tamamen çevrimdışı).[/yellow]")
             return None
         with ui.console.status("webde aranıyor…"):
             reply = wa.handle("internette ara: " + rest, engine.state)
@@ -197,14 +244,20 @@ def handle_command(text: str, engine: AnswerEngine, model: M.NexusModel, prompt)
     return None
 
 
-def chat_loop(model: M.NexusModel) -> None:
+def chat_loop(model: M.NexusModel, web_enabled: bool = True) -> None:
     engine = AnswerEngine(profile=model)
+    engine.state["web.auto"] = bool(web_enabled) and not _offline()
+    if not engine.state["web.auto"]:
+        engine.state["web.enabled"] = False
     try:
         prompt = ui.make_prompt_session() if sys.stdin.isatty() else None
     except Exception:
         prompt = None
 
     ui.console.print("[dim]Yardım için /help · çıkmak için /exit[/dim]\n")
+    if engine.state["web.auto"]:
+        ui.console.print("[dim]Web katmanı açık: yerel kayıtta olmayan sorular internete sorulur "
+                         "(/web off kapatır, /web test bağlantıyı dener)[/dim]\n")
     if model.kind != "chat":
         ui.console.print(f"[cyan]{model.name}[/cyan]: her mesaj bir istem. Örnek: "
                          + " · ".join(f'"{e}"' for e in model.examples[:3]) + "\n")
@@ -232,6 +285,11 @@ def chat_loop(model: M.NexusModel) -> None:
         engine.state["video.progress"] = ui.ProgressLine("video")
         try:
             reply = engine.answer_ex(text)
+            if engine.state.get("web.auto") and model.kind == "chat" and _is_local_miss(reply):
+                rendered = _ask_web(text, "Bilgi tabanımda yok — web’e bakıyorum…")
+                if rendered:
+                    reply = Reply(rendered, source="web")
+                    engine.history.append((text, rendered))
             ui.show_reply(reply)
         except KeyboardInterrupt:
             ui.console.print("\n[dim](yanıt durduruldu)[/dim]")
@@ -282,7 +340,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--mp4", action="store_true", help="--video için ffmpeg varsa MP4 de üret")
     p.add_argument("--3d", dest="model3d", metavar="ISTEK", help="3B model üret (nexus-3d) ve çık")
     p.add_argument("--sayfa", metavar="ISTEK", help="web sayfası üret ve çık")
-    p.add_argument("--offline", action="store_true", help="web erişimini tamamen kapat")
+    p.add_argument("--offline", "--no-web", dest="offline", action="store_true",
+                   help="web katmanını tamamen kapat (tamamen çevrimdışı)")
     p.add_argument("--cikti", metavar="KLASOR", help="üretilen dosyaların klasörü (NEXUS_OUT)")
     p.add_argument("-v", "--version", action="version", version=f"nexus {__version__}")
     args = p.parse_args(argv)
@@ -324,7 +383,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         model = M.default_model()
         ui.console.print(f"[dim]Varsayılan model seçildi: {model.key}[/dim]\n")
 
-    chat_loop(model)
+    chat_loop(model, web_enabled=not args.offline)
     return 0
 
 

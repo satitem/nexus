@@ -2,8 +2,9 @@
 
 Terminalde çalışan, tamamen yerel AI asistanı.
 
-**Kendi motoru var. Dış model yok, API anahtarı yok, bulut yok.** İnternet yalnızca sen
-istersen (web araması) kullanılır; `--offline` ile tamamen kapatılır.
+**Kendi motoru var. Dış model yok, API anahtarı yok, bulut yok.** Yerel öncelikli çalışır:
+yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar; `/web off`,
+`--no-web` ya da `--offline` ile tamamen çevrimdışı olur.
 
 ```
  ███╗   ██╗███████╗██╗  ██╗██╗   ██╗███████╗
@@ -23,7 +24,9 @@ istersen (web araması) kullanılır; `--offline` ile tamamen kapatılır.
 - **İki yeni model:** **nexus-video** (metinden GIF/MP4) ve **nexus-3d** (metinden OBJ/STL/glTF +
   3B görüntüleyici). İkisi de prosedüreldir — kurallarla çizer, sinir ağı değildir.
 - **60.000 kelimelik sözlük** — 24.000 Türkçe, 26.000 İngilizce, 10.000 programlama terimi;
-  yazım önerisi ("pyhton" → "python"), tamamlama, anagram.
+  yazım önerisi ("pyhton" → "python"), tamamlama, anagram. 1.4.3'teki **150.000 kayıtlı Türkçe
+  kelime bankası** (Vikisözlük, 30.573 kök; `.json.gz` parçaları diskte, ihtiyaç oldukça okunur)
+  da korunur.
 - **Web**: Vikipedi / DuckDuckGo araması ve sayfa özetleme (`/web`, `/oku`), tek dosyalık web
   sayfası üretimi (`/sayfa`: 33 tür — portföy, menü, hesap makinesi, yılan oyunu, XOX...).
 - **Geliştirici araçları**: base64, hash, UUID, JSON, regex, birim çevirme, tarih, renk, HTTP
@@ -52,7 +55,7 @@ nexus --video "gün batımında denizde yüzen bir tekne" --saniye 5 --mp4
 nexus --3d "bir masa ve dört sandalye"
 nexus --sayfa "Gubi Kafe için menü sayfası"
 nexus --diller                 # 35 dil + bu bilgisayarda kurulu derleyiciler
-nexus --offline                # web erişimi tamamen kapalı
+nexus --no-web                 # web katmanı kapalı (tamamen çevrimdışı; --offline ile aynı)
 nexus --cikti D:\ciktilar      # üretilen dosyaların klasörü
 python -m nexus.video --yetenekler
 python -m nexus.three_d "kırmızı simit" --ac
@@ -70,7 +73,8 @@ USB'den: `terminal.bat` (çıktılar USB'deki `ciktilar` klasörüne yazılır).
 | `/3d <istek>` | 3B model üretir |
 | `/sayfa <istek>` | Web sayfası üretir |
 | `/ac` | Son üretilen dosyayı açar (sayfa, 3B görüntüleyici, video) |
-| `/web <sorgu>` | Webde arar · `/web ac` · `/web kapat` · `/web durum` |
+| `/web <sorgu>` | Webde arar |
+| `/web on` · `/web off` · `/web test` | Otomatik web katmanını açar / kapatır, bağlantıyı dener |
 | `/oku <adres>` | Bir web sayfasını okuyup özetler |
 | `/sozluk <kelime>` | Sözlükte arar, yazım önerir |
 | `/morph <kelime>` | Kelimeyi kök + eklerine ayırır |
@@ -146,11 +150,12 @@ Dosyalar varsayılan olarak `~/nexus-ciktilar/` altına (ya da `NEXUS_OUT` / `--
 
 ## Web erişimi ve gizlilik
 
-nexus internete yalnızca şu durumlarda çıkar: `/web`, `/oku` ya da "internette ara: ..." gibi
-açık bir istek; ve nexus-code/nexus-deep'te yerel cevap olmayan "X nedir" sorularında Vikipedi
-özeti. Gönderilen tek şey sorgu ya da adrestir; kimliğini belirten bir bilgi gönderilmez. Yerel
-ağ adresleri (127.0.0.1, 192.168.x.x ...) güvenlik için açılmaz. `--offline` veya `/web kapat`
-ile tamamen kapanır.
+nexus yerel önceliklidir. Web katmanı açıkken (varsayılan) yerel motor bir soruya "kaydım yok"
+derse soru Vikipedi / DuckDuckGo'ya sorulur; nexus-code ve nexus-deep "X nedir" sorularında
+yerel kart yoksa Vikipedi özetine bakar. Ayrıca `/web <sorgu>`, `/oku <adres>` ya da "internette
+ara: ..." ile açıkça arama yapılabilir. Gönderilen tek şey sorgu ya da adrestir. Yerel ağ
+adresleri (127.0.0.1, 192.168.x.x ...) `/oku` ile açılmaz. `/web off`, `--no-web` veya
+`--offline` ile web tamamen kapanır.
 
 ## Testler
 
@@ -185,3 +190,11 @@ Gereksinim: Python 3.8+. Terminal arayüzü için `rich`, `prompt_toolkit`, `pyg
 
 ## Lisans
 MIT — bkz. [LICENSE](LICENSE)
+
+
+## Kelime bankası ve lisans
+- `nexus/data/wordbank/` altında 150.000 benzersiz Türkçe kelime, kök ve ek zinciri bilgisi `.json.gz` parçaları halinde tutulur.
+- Kayıt alanları: `kelime`, `kök`, `ekler` (ör. `ev-len-dir-ecek-ler`), `tür`.
+- Kaynak: Kaikki.org Turkish Wiktionary dökümü — https://kaikki.org/dictionary/Turkish/
+- Lisans: Wiktionary verisi **CC BY-SA 3.0 / GFDL**.
+- Dağıtım özeti ve sayımlar: `nexus/data/wordbank/metadata.json`.

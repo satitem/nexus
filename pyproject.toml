@@ -25,5 +25,12 @@ dependencies = [
 [project.scripts]
 nexus = "nexus.main:main"
 
+[tool.hatch.build]
+include = [
+    "nexus/data/wordbank/*.json.gz",
+    "nexus/data/wordbank/metadata.json",
+    "nexus/data/vocab60k.tsv.gz",
+]
+
 [tool.hatch.build.targets.wheel]
 packages = ["nexus"]

@@ -826,7 +826,24 @@ def _stats_reply(state: Optional[dict]) -> Reply:
         "_Yazım önerisi, kelime tamamlama, anagram ve dil tanıma için kullanıyorum. "
         "Örnek: \"merhba nasıl yazılır\", \"ka ile başlayan kelimeler\", \"anagram: kitap\"._",
     ])
+    wb = _wordbank_line()
+    if wb:
+        text += "\n\n" + wb
     return _reply(text, state, "stats")
+
+
+def _wordbank_line() -> str:
+    """1.4.3'ten gelen sıkıştırılmış Türkçe kelime bankası (nexus/wordbank.py) varsa özeti."""
+    try:
+        from . import wordbank
+        st = wordbank.stats()
+    except Exception:
+        return ""
+    if not st.get("kelime"):
+        return ""
+    return ("Ayrıca **%s kayıtlı Türkçe kelime bankası** var (Vikisözlük kaynaklı, %s kök, %s parça; "
+            "diskte sıkıştırılmış durur, ihtiyaç oldukça okunur)." % (
+                _fmt_int(int(st["kelime"])), _fmt_int(int(st.get("kök", 0))), st.get("parça", 0)))
 
 
 def _lookup_reply(x: str, state: Optional[dict]) -> Reply:

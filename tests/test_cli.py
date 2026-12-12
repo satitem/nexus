@@ -71,6 +71,21 @@ class CliTest(unittest.TestCase):
         self.assertIn("Bilinmeyen komut", out)
         self.assertIn("Görüşmek üzere", out)
 
+    def test_web_layer_commands_offline(self) -> None:
+        # 1.4.2+ web katmanı komutları birleşik sürümde de çalışır; --no-web ile açılamaz.
+        rc, out, err = run_cli(["--no-web", "-m", "core"], stdin="/web durum\n/web on\n/web off\n/exit\n",
+                               env_extra=self.env)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("Otomatik web katmanı: kapalı", out)
+        self.assertIn("web açılamaz", out)
+        self.assertIn("Web katmanı kapalı", out)
+
+    def test_word_count_mentions_wordbank(self) -> None:
+        rc, out, err = run_cli(["--kod", "kaç kelime biliyorsun"], env_extra=self.env)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("60.000", out)
+        self.assertIn("150.000", out)
+
     def test_calistir_without_code(self) -> None:
         rc, out, err = run_cli(["-m", "core"], stdin="/calistir -y\n/exit\n", env_extra=self.env)
         self.assertEqual(rc, 0, err)

@@ -1,0 +1,29 @@
+{
+  "sürüm": "1.4.3",
+  "kayıt_sayısı": 150000,
+  "benzersiz_kök_sayısı": 30573,
+  "parça_sayısı": 15,
+  "parça_boyutu": 10000,
+  "kaynak": {
+    "ad": "Kaikki.org Turkish Wiktionary JSONL",
+    "url": "https://kaikki.org/dictionary/Turkish/kaikki.org-dictionary-Turkish.jsonl",
+    "lisans": "Wiktionary verisi CC BY-SA 3.0 / GFDL"
+  },
+  "dosyalar": [
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_001.json.gz",
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_002.json.gz",
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_003.json.gz",
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_004.json.gz",
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_005.json.gz",
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_006.json.gz",
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_007.json.gz",
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_008.json.gz",
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_009.json.gz",
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_010.json.gz",
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_011.json.gz",
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_012.json.gz",
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_013.json.gz",
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_014.json.gz",
+    "/home/ubuntu/github_repos/nexus/nexus/data/wordbank/wordbank_015.json.gz"
+  ]
+}

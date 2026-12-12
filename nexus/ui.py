@@ -34,7 +34,7 @@ COMMANDS = {
     "/3d": "Metinden 3B model üretir: /3d bir masa ve dört sandalye (OBJ, STL, glTF, HTML)",
     "/sayfa": "Tek dosyalık web sayfası üretir: /sayfa portföy sitesi (/page)",
     "/ac": "Son üretilen dosyayı açar (sayfa, 3B görüntüleyici, video) (/open)",
-    "/web": "Webde arar: /web python list comprehension · /web ac | kapat | durum",
+    "/web": "Webde arar: /web <sorgu> · otomatik web katmanı: /web on | off · bağlantı: /web test",
     "/oku": "Bir web sayfasını okuyup özetler: /oku https://ornek.com (/read)",
     "/sozluk": "60.000 kelimelik sözlükte arar: /sozluk kitap (/vocab)",
     "/morph": "Kelimeyi kök + eklerine ayırır  (örn: /morph evlendirecekler)",
