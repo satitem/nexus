@@ -322,11 +322,19 @@ def _fix_word(word: str, depth: int) -> Optional[str]:
         for sq in (re.sub(r"(.)\1{2,}", r"\1", w), re.sub(r"(.)\1{2,}", r"\1\1", w)):
             if sq != w and _known(sq):
                 return sq
+    dom, _gen0, _ = _tables()
+    if f not in dom and f not in _gen0:
+        # Çift basılmış harf silinince bir komut / alan kelimesi çıkıyorsa ("yapp" → yap, "küpp" → küp),
+        # büyük sözlükteki nadir yabancı kelimeden ("yapp" bir İngilizce özel ad) önce gelir.
+        for i in range(len(w) - 1):
+            if w[i] == w[i + 1]:
+                fc = fold_word(w[:i] + w[i + 1:])
+                if fc in dom and len(fc) >= 3:
+                    return dom[fc]
     if _known(w):
         return None
     if len(f) < 4:
         return None
-    dom, _gen0, _ = _tables()
     for i in range(len(w) - 1):                        # çift basılmış harf: küpp / yapp / asall
         if w[i] == w[i + 1]:
             cand = w[:i] + w[i + 1:]

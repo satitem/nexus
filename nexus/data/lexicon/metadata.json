@@ -1,0 +1,18 @@
+{
+  "sürüm": "1.5.0",
+  "sayılar": {
+    "toplam": 500000,
+    "vosk_tr": 66800,
+    "vosk_en": 115504,
+    "vikipedi": 317696,
+    "kelime_bankası_ek": 146246
+  },
+  "bilinen_önceki": 205813,
+  "tüm_sözlük_farklı_kelime": 705813,
+  "kaynaklar": {
+    "vt/ve": "Vosk konuşma tanıma modelleri sözlüğü (Alpha Cephei, Apache 2.0)",
+    "w": "Türkçe Vikipedi kelime sıklıkları, en az 3 geçiş (CC BY-SA 4.0)",
+    "wb": "1.4.3 kelime bankası (Kaikki/Vikisözlük, CC BY-SA 3.0) — yalnız aranabilsin diye; 500.000'e sayılmaz"
+  },
+  "biçim": "kelime<TAB>kaynak<TAB>vikipedi_sayısı · UTF-8 bayt sıralı"
+}

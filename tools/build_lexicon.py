@@ -34,6 +34,11 @@ VOSK_DEFAULT = (r"C:\Program Files (x86)\Steam\steamapps\common\Phasmophobia\Pha
 TRX = re.compile(r"^[a-zçğıöşüâîû]{2,25}$")
 ENX = re.compile(r"^[a-z]{2,25}$")
 JUNK = re.compile(r"(.)\1\1|^[^aeıioöuüâîû]+$")
+# Viki işaretlemesi artıkları (tablo/biçim öznitelikleri) — kelime sayılmaz
+MARKUP = set("""colspan rowspan bgcolor valign nowrap cellpadding cellspacing wikitable sortable
+collapsible collapsed mw plainlist hlist thumb upright frameless px nbsp ndash mdash align style
+width height border class font span div center left right ref references reflist sfn cite
+defaultsort displaytitle noinclude includeonly onlyinclude nowiki gallery imagemap""".split())
 
 
 def vosk_symbols(path: Path) -> List[str]:
@@ -100,7 +105,7 @@ def build(vosk_dir: Path, wiki_path: Path, target: int, out_dir: Path) -> Dict[s
         for w, n in wiki_counts(wiki_path):
             if len(chosen) >= target:
                 break
-            if n < 3 or w in have or w in chosen or not TRX.match(w) or JUNK.search(w):
+            if n < 3 or w in have or w in chosen or w in MARKUP or not TRX.match(w) or JUNK.search(w):
                 continue
             chosen[w] = ("w", n)
             counts["vikipedi"] += 1
