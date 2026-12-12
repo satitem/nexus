@@ -18,7 +18,8 @@ Hız için:
 
 Kaldığı yerden devam: `--cikti/ckpt/<model>.ckpt.npz` ya da `--devam` klasörlerindeki en ileri
 denetim noktası yüklenir (Kaggle'da önceki sürümün çıktısını girdi olarak ekle). `--sure-saat`
-dolunca kaydedip çıkar; hedef adıma (varsayılan 10.000.000) ulaşan ağ durur.
+dolunca ya da durdurulunca (Ctrl+C, Colab "Yürütmeyi kes") kaydedip çıkar; hedef adıma (varsayılan
+10.000.000) ulaşan ağ durur.
 
 Çıktı: `--cikti/<model>.npz` (nexus'un yüklediği float16 ağırlıklar) + `ckpt/` + `gunluk.csv`.
 
@@ -571,43 +572,49 @@ def main(argv=None) -> int:
     t0 = time.time()
     last_log = last_save = t0
     budget = a.sure_saat * 3600
-    while True:
-        active = [r for r in runs if r.step < a.adim]
-        if not active or time.time() - t0 > budget:
-            break
-        for r in active:
-            k = min(K, a.adim - r.step)
-            r.state, loss = r.fn(k, dtype)(r.state, r.data)
-            r.step += k
-            r.pending.append(loss)
-            if len(r.pending) > 4:
-                r.drain(4)
-            if r.val is not None and r.step - r.last_eval >= a.sinama_adim:
-                evaluate(r)
-        now = time.time()
-        if now - last_log >= a.log_saniye or not [r for r in runs if r.step < a.adim]:
-            for r in runs:
-                r.drain()
-                if r.losses:
-                    r.last_loss = sum(r.losses) / len(r.losses)
-                    r.losses = []
-                dt = now - r.t_last
-                r.rate = (r.step - r.s_last) / dt if dt > 0 else 0.0
-                r.t_last, r.s_last = now, r.step
-                left = (a.adim - r.step) / r.rate / 3600 if r.rate > 0 else float("inf")
-                print(f"  {r.key:12s} adım {r.step:>11,}/{a.adim:,}  kayıp {r.last_loss or float('nan'):.4f}  "
-                      f"{r.rate:7.0f} adım/sn  kalan ~{left:.1f} sa", flush=True)
-                logf.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},{r.key},{r.step},"
-                           f"{r.last_loss if r.last_loss is not None else ''},{r.rate:.1f}\n")
-            logf.flush()
-            last_log = now
-        if now - last_save >= a.kayit_dakika * 60:
-            save_all()
-            last_save = time.time()
+    stopped = False
+    try:
+        while True:
+            active = [r for r in runs if r.step < a.adim]
+            if not active or time.time() - t0 > budget:
+                break
+            for r in active:
+                k = min(K, a.adim - r.step)
+                r.state, loss = r.fn(k, dtype)(r.state, r.data)
+                r.step += k
+                r.pending.append(loss)
+                if len(r.pending) > 4:
+                    r.drain(4)
+                if r.val is not None and r.step - r.last_eval >= a.sinama_adim:
+                    evaluate(r)
+            now = time.time()
+            if now - last_log >= a.log_saniye or not [r for r in runs if r.step < a.adim]:
+                for r in runs:
+                    r.drain()
+                    if r.losses:
+                        r.last_loss = sum(r.losses) / len(r.losses)
+                        r.losses = []
+                    dt = now - r.t_last
+                    r.rate = (r.step - r.s_last) / dt if dt > 0 else 0.0
+                    r.t_last, r.s_last = now, r.step
+                    left = (a.adim - r.step) / r.rate / 3600 if r.rate > 0 else float("inf")
+                    print(f"  {r.key:12s} adım {r.step:>11,}/{a.adim:,}  kayıp {r.last_loss or float('nan'):.4f}  "
+                          f"{r.rate:7.0f} adım/sn  kalan ~{left:.1f} sa", flush=True)
+                    logf.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},{r.key},{r.step},"
+                               f"{r.last_loss if r.last_loss is not None else ''},{r.rate:.1f}\n")
+                logf.flush()
+                last_log = now
+            if now - last_save >= a.kayit_dakika * 60:
+                save_all()
+                last_save = time.time()
+    except KeyboardInterrupt:              # Colab "Yürütmeyi kes" / Ctrl+C: kaydetmeden çıkma
+        stopped = True
+        print("durduruldu: kaydediliyor…", flush=True)
     save_all(final=True)
     logf.close()
     done = all(r.step >= a.adim for r in runs)
-    print(("tamamlandı" if done else "süre doldu; sonraki oturum kaldığı yerden devam eder") +
+    print(("tamamlandı" if done else ("durduruldu" if stopped else "süre doldu") +
+           "; sonraki oturum kaldığı yerden devam eder") +
           f" · {(time.time() - t0) / 3600:.2f} sa", flush=True)
     return 0
 
