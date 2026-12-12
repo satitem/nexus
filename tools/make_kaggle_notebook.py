@@ -7,6 +7,8 @@ kaggle/nexus_kaggle.ipynb        nexus'u çalıştırır: ortam, GitHub'dan indi
 kaggle/nexus_sinir_egitim.ipynb  her modelin sinir ağını sıfırdan eğitir (JAX; TPU v5e-8 önerilir):
                                  veri hazırlama, 10.000.000 adım hedefi, süre dolunca kaydet,
                                  önceki sürümün çıktısından kaldığı yerden devam.
+colab/nexus_sinir_egitim_colab.ipynb  aynı eğitim Google Colab TPU'da; veri, denetim noktaları ve
+                                 ağırlıklar Google Drive'da durur, her oturum kaldığı yerden sürer.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "kaggle" / "nexus_kaggle.ipynb"
 OUT_TRAIN = ROOT / "kaggle" / "nexus_sinir_egitim.ipynb"
+OUT_COLAB = ROOT / "colab" / "nexus_sinir_egitim_colab.ipynb"
 
 MD_INTRO = """# nexus — Kaggle'da çalıştır
 
@@ -332,6 +335,132 @@ shutil.rmtree(HEDEF, ignore_errors=True)
 '''
 
 
+K_INTRO = """# nexus — sinir ağlarını sıfırdan eğit (Google Colab TPU)
+
+nexus'un altı modelinin kendi küçük sinir ağları (~10,8 milyon parametre) rastgele başlangıçtan
+eğitilir; hazır ağırlık ya da dış model yoktur. Ayrıntı: [satitem/nexus](https://github.com/satitem/nexus).
+
+1. **Çalışma zamanı → Çalışma zamanı türünü değiştir → TPU** (Google AI Pro / Colab Pro ile daha
+   güçlü TPU ve daha uzun oturum gelir).
+2. **Çalışma zamanı → Tümünü çalıştır.** 2. hücre Google Drive izni ister: izin ver.
+3. Her şey Drive'da `nexus-sinir/` klasöründe durur: hazırlanan veri (`veri/`), denetim noktaları
+   ve ağırlıklar (`egitim/`), ilerleme günlüğü (`egitim/gunluk.csv`).
+
+**Oturum koparsa ya da süre dolarsa:** defteri yeniden aç, *Tümünü çalıştır*. Veri yeniden
+hazırlanmaz, eğitim Drive'daki son denetim noktasından (en fazla 20 dakika geriden) sürer.
+Hedef her ağ için **10.000.000 adım**. Colab'da sekme açık kalmalı.
+
+**Ağırlıkları kullanmak:** `egitim/nexus-*.npz` dosyalarını bilgisayarında `~/.nexus/sinir/`
+klasörüne koy; nexus'ta `/sinir` durumu gösterir.
+"""
+
+K_ENV = r'''# 1) Ortam: JAX ve TPU
+import os, subprocess, sys, time
+T0 = time.time()
+try:
+    import jax
+except Exception:
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "jax[tpu]"], check=False)
+    import jax
+print("JAX", jax.__version__, "·", jax.default_backend(), "·", len(jax.devices()), "çekirdek")
+print(jax.devices())
+if jax.default_backend() != "tpu":
+    print("UYARI: TPU yok — Çalışma zamanı → Çalışma zamanı türünü değiştir → TPU, sonra Tümünü çalıştır.")
+'''
+
+K_DRIVE = r'''# 2) Google Drive: veri, denetim noktaları ve ağırlıklar burada kalır (izin penceresinde izin ver)
+from google.colab import drive
+drive.mount("/content/drive")
+KOK = "/content/drive/MyDrive/nexus-sinir"
+os.makedirs(os.path.join(KOK, "veri"), exist_ok=True)
+os.makedirs(os.path.join(KOK, "egitim"), exist_ok=True)
+print("Drive klasörü:", KOK)
+'''
+
+K_INSTALL = r'''# 3) nexus'u indir
+HEDEF = "/content/nexus-kaynak"
+if not os.path.isdir(os.path.join(HEDEF, "nexus")):
+    r = subprocess.run(["git", "clone", "--depth", "1", "https://github.com/satitem/nexus.git", HEDEF],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stderr[-800:])
+        raise SystemExit("nexus indirilemedi.")
+for p in (HEDEF, os.path.join(HEDEF, "tools")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+os.environ.setdefault("PYTHONUTF8", "1")
+import nexus
+print("nexus", nexus.__version__)
+'''
+
+K_SETTINGS = r'''# 4) Ayarlar
+HEDEF_ADIM = 10_000_000          # her ağ için toplam eğitim adımı
+MODELLER = "nexus-mini,nexus-core,nexus-deep,nexus-code,nexus-video,nexus-3d"
+OTURUM_SAAT = 11.5               # bu oturumda en fazla eğitim süresi (Colab oturum sınırının altında tut)
+VERI = "/content/sinir-veri"     # hızlı yerel disk; Drive'daki kopyadan doldurulur
+CIKTI = os.path.join(KOK, "egitim")
+WIKI_MB, GIRIS_MB, KOD_MB, KELIME_ORNEK = 600, 200, 300, 3_000_000
+GEREKLI = ["wiki.txt", "wiki-giris.txt", "kod.txt", "video-kelime.tsv", "3d-kelime.tsv"]
+os.makedirs(VERI, exist_ok=True)
+'''
+
+K_DATA = r'''# 5) Eğitim verisi — ilk oturumda hazırlanıp Drive'a yazılır (~30 dk), sonraki oturumlarda kopyalanır
+import multiprocessing, shutil, urllib.request
+DRIVE_VERI = os.path.join(KOK, "veri")
+if all(os.path.exists(os.path.join(DRIVE_VERI, f)) for f in GEREKLI):
+    for f in GEREKLI:
+        if not os.path.exists(os.path.join(VERI, f)):
+            shutil.copyfile(os.path.join(DRIVE_VERI, f), os.path.join(VERI, f))
+    print("veri Drive'dan kopyalandı")
+else:
+    dump = "/content/trwiki-latest-pages-articles.xml.bz2"
+    if not os.path.exists(dump):
+        url = "https://dumps.wikimedia.org/trwiki/latest/trwiki-latest-pages-articles.xml.bz2"
+        print("İndiriliyor:", url, flush=True)
+        req = urllib.request.Request(url, headers={"User-Agent": "nexus-colab/1.6"})
+        with urllib.request.urlopen(req) as r, open(dump + ".part", "wb") as f:
+            while True:
+                blok = r.read(1 << 22)
+                if not blok:
+                    break
+                f.write(blok)
+        os.replace(dump + ".part", dump)
+    import sinir_veri
+    sinir_veri.main(["--cikti", VERI, "--dump", dump, "--isci", str(max(2, multiprocessing.cpu_count() - 1)),
+                     "--wiki-mb", str(WIKI_MB), "--giris-mb", str(GIRIS_MB), "--kod-mb", str(KOD_MB),
+                     "--kelime-ornek", str(KELIME_ORNEK)])
+    for f in GEREKLI:
+        shutil.copyfile(os.path.join(VERI, f), os.path.join(DRIVE_VERI, f))
+    os.remove(dump)
+    print("veri Drive'a yazıldı")
+for f in GEREKLI:
+    print("%-18s %8.1f MB" % (f, os.path.getsize(os.path.join(VERI, f)) / 1e6))
+print("veri hazır · %.1f dk" % ((time.time() - T0) / 60))
+'''
+
+K_TRAIN = r'''# 6) Eğitim — her 20 dakikada Drive'a kaydeder; süre dolunca son kez kaydedip durur
+import sinir_egit
+kalan_saat = OTURUM_SAAT - (time.time() - T0) / 3600
+print("Bu oturumdaki eğitim süresi: %.2f saat" % kalan_saat, flush=True)
+sinir_egit.main(["--veri", VERI, "--cikti", CIKTI, "--modeller", MODELLER, "--adim", str(HEDEF_ADIM),
+                 "--sure-saat", "%.3f" % max(0.1, kalan_saat), "--kayit-dakika", "20"])
+'''
+
+K_SUMMARY = r'''# 7) Sonuç: ağların durumu ve kısa deneme
+os.environ["NEXUS_SINIR"] = CIKTI
+from nexus import neural
+neural.reset()
+from nexus.answer import AnswerEngine
+from nexus.models import get_model
+print(AnswerEngine(get_model("nexus-core")).answer("/sinir"))
+for m, soru in (("nexus-core", "/sinir yaz Ankara"), ("nexus-mini", "/sinir yaz İstanbul"),
+                ("nexus-deep", "/sinir yaz Türkiye"), ("nexus-code", "/sinir yaz def fibonacci(n):"),
+                ("nexus-3d", "/sinir eşle kırmzı kübü silndir"), ("nexus-video", "/sinir eşle gün batımnda teknee")):
+    print("\n=== %s · %s\n%s" % (m, soru, AnswerEngine(get_model(m)).answer(soru)[:900]))
+print("\nAğırlıklar Drive'da:", CIKTI)
+'''
+
+
 def md(text: str) -> dict:
     return {"cell_type": "markdown", "metadata": {}, "source": text.splitlines(keepends=True)}
 
@@ -345,17 +474,26 @@ CODE_CELLS = [C_ENV, C_INSTALL, C_TEST, C_WIKI, C_HELPER, C_EXAMPLES, C_CHAT, C_
 
 
 TRAIN_CELLS = [T_ENV, T_INSTALL, T_SETTINGS, T_DATA, T_TRAIN, T_SUMMARY]
+COLAB_CELLS = [K_ENV, K_DRIVE, K_INSTALL, K_SETTINGS, K_DATA, K_TRAIN, K_SUMMARY]
 
 
-def build(train: bool = False) -> dict:
-    cells = [md(T_INTRO)] + [code(c) for c in TRAIN_CELLS] if train else \
-        [md(MD_INTRO)] + [code(c) for c in CODE_CELLS]
+def build(kind: str = "run") -> dict:
+    if kind == "train":
+        cells = [md(T_INTRO)] + [code(c) for c in TRAIN_CELLS]
+    elif kind == "colab":
+        cells = [md(K_INTRO)] + [code(c) for c in COLAB_CELLS]
+    else:
+        cells = [md(MD_INTRO)] + [code(c) for c in CODE_CELLS]
+    meta = {
+        "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+        "language_info": {"name": "python"},
+    }
+    if kind == "colab":
+        meta["accelerator"] = "TPU"
+        meta["colab"] = {"provenance": [], "gpuType": "V5E1"}
     return {
         "cells": cells,
-        "metadata": {
-            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
-            "language_info": {"name": "python"},
-        },
+        "metadata": meta,
         "nbformat": 4,
         "nbformat_minor": 5,
     }
@@ -363,8 +501,9 @@ def build(train: bool = False) -> dict:
 
 def main() -> int:
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    for path, train in ((OUT, False), (OUT_TRAIN, True)):
-        path.write_bytes((json.dumps(build(train), ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+    for path, kind in ((OUT, "run"), (OUT_TRAIN, "train"), (OUT_COLAB, "colab")):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((json.dumps(build(kind), ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
         print("Defter:", path)
     return 0
 
