@@ -337,7 +337,7 @@ shutil.rmtree(HEDEF, ignore_errors=True)
 
 K_INTRO = """# nexus — sinir ağlarını sıfırdan eğit (Google Colab TPU)
 
-nexus'un yedi modelinin kendi küçük sinir ağları (~10,8 milyon parametre) rastgele başlangıçtan
+nexus'un sekiz modelinin kendi küçük sinir ağları (~10,8 milyon parametre) rastgele başlangıçtan
 eğitilir; hazır ağırlık ya da dış model yoktur. Hangi ağların eğitileceği 4. hücrede (`MODELLER`). Ayrıntı: [satitem/nexus](https://github.com/satitem/nexus).
 
 1. **Çalışma zamanı → Çalışma zamanı türünü değiştir → TPU** (Google AI Pro / Colab Pro ile daha
@@ -399,13 +399,14 @@ print("nexus", nexus.__version__)
 
 K_SETTINGS = r'''# 4) Ayarlar
 HEDEF_ADIM = 10_000_000          # her ağ için toplam eğitim adımı
-MODELLER = "nexus-mini,nexus-core,nexus-deep,nexus-code,nexus-video,nexus-3d,nexus-musix"
+MODELLER = "nexus-mini,nexus-core,nexus-deep,nexus-code,nexus-video,nexus-3d,nexus-musix,nexus-foto"
 OTURUM_SAAT = 11.5               # bu oturumda en fazla eğitim süresi (Colab oturum sınırının altında tut)
 VERI = "/content/sinir-veri"     # hızlı yerel disk; Drive'daki kopyadan doldurulur
 CIKTI = os.path.join(KOK, "egitim")
 WIKI_MB, GIRIS_MB, KOD_MB, KELIME_ORNEK = 600, 200, 300, 3_000_000
 GEREKLI = ["wiki.txt", "wiki-giris.txt", "kod.txt", "video-kelime.tsv", "3d-kelime.tsv"]
 MUSIX = ["musix.txt", "musix-sinama.txt"]   # nexus-musix: SymbTr makam müziği derlemi (CC BY-NC-SA 4.0)
+CIFAR = ["cifar-10-binary.tar.gz", "cifar-100-binary.tar.gz"]   # nexus-foto: CIFAR-10/100 (Krizhevsky 2009)
 os.makedirs(VERI, exist_ok=True)
 '''
 
@@ -426,8 +427,20 @@ if "nexus-musix" in MODELLER:
         for f in MUSIX + ["musix-ozet.json"]:
             shutil.copyfile(os.path.join(VERI, f), os.path.join(DRIVE_VERI, f))
     print("musix verisi hazır")
-if all(m.strip() == "nexus-musix" for m in MODELLER.split(",")):
-    GEREKLI = []                                  # yalnızca musix: Vikipedi verisi gerekmez
+if "nexus-foto" in MODELLER and not os.path.exists(os.path.join(VERI, "foto.txt")):
+    FOTO = os.path.join(KOK, "foto")              # ikili arşivler (~330 MB) Drive'da saklanır; veri her oturumda kurulur
+    os.makedirs(FOTO, exist_ok=True)
+    arsivler = [os.path.join(FOTO, f) for f in CIFAR]
+    for a in arsivler:
+        if not os.path.exists(a):
+            print("İndiriliyor:", os.path.basename(a), flush=True)
+            urllib.request.urlretrieve("https://www.cs.toronto.edu/~kriz/" + os.path.basename(a), a + ".part")
+            os.replace(a + ".part", a)
+    import foto_veri
+    foto_veri.main(["--kaynak", *arsivler, "--cikti", VERI])
+    print("foto verisi hazır")
+if all(m.strip() in ("nexus-musix", "nexus-foto") for m in MODELLER.split(",")):
+    GEREKLI = []                                  # yalnızca musix/foto: Vikipedi verisi gerekmez
 if all(os.path.exists(os.path.join(DRIVE_VERI, f)) for f in GEREKLI):
     for f in GEREKLI:
         if not os.path.exists(os.path.join(VERI, f)):
@@ -479,7 +492,7 @@ print(AnswerEngine(get_model("nexus-core")).answer("/sinir"))
 for m, soru in (("nexus-core", "/sinir yaz Ankara"), ("nexus-mini", "/sinir yaz İstanbul"),
                 ("nexus-deep", "/sinir yaz Türkiye"), ("nexus-code", "/sinir yaz def fibonacci(n):"),
                 ("nexus-3d", "/sinir eşle kırmzı kübü silndir"), ("nexus-video", "/sinir eşle gün batımnda teknee"),
-                ("nexus-musix", "hicaz makamında 20 saniyelik bir şarkı")):
+                ("nexus-musix", "hicaz makamında 20 saniyelik bir şarkı"), ("nexus-foto", "kedi fotoğrafı yap")):
     print("\n=== %s · %s\n%s" % (m, soru, AnswerEngine(get_model(m)).answer(soru)[:900]))
 print("\nAğırlıklar Drive'da:", CIKTI)
 '''
