@@ -189,6 +189,7 @@ class Scene:
     notes: List[str] = field(default_factory=list)
     prompt: str = ""
     seed: int = 0
+    view: Optional[Tuple[float, float]] = None   # önerilen (yaw, pitch) derece; PNG önizleme kullanır
 
     def bounds(self) -> Tuple[Vec, Vec]:
         lo = [math.inf, math.inf, math.inf]

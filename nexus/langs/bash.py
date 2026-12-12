@@ -49,8 +49,8 @@ PACK = LangPack(
     comment="#",
     index_base=0,
     snippets={
-        "hello": r'''#!/usr/bin/env bash
-echo 'Merhaba, nexus!\'''',
+        "hello": r"""#!/usr/bin/env bash
+echo 'Merhaba, nexus!'""",
         "fibonacci": r'''#!/usr/bin/env bash
 
 # İlk n Fibonacci sayısını tek satırda yazar.
@@ -265,11 +265,11 @@ echo "$total"''',
     cond_notmod="i % @K@ != 0",
     cond_and="@X@ && @Y@",
     syntax={
-        "yorum": r'''# tek satırlık yorum
+        "yorum": r"""# tek satırlık yorum
 : '
 Çok satırlı yorum yerine kullanılan hile:
 hiçbir şey yapmayan ":" komutuna tek tırnaklı metin verilir.
-\'''',
+'""",
         "degisken": r'''name="Ada"            # = çevresinde boşluk OLMAZ
 age=36
 echo "$name $age"     # değişkeni hep tırnak içinde kullan
@@ -349,7 +349,7 @@ status=$(curl -sS -o body.html -w '%{http_code}' --max-time 10 "$url") || {
     exit 1
 }
 echo "HTTP $status, $(wc -c < body.html) bayt"''',
-        "json": r'''#!/usr/bin/env bash
+        "json": r"""#!/usr/bin/env bash
 # Bash JSON ayrıştırmaz; yaygın çözüm ayrı bir araç olan jq'dur.
 json='{"name": "nexus", "langs": 35}'
 
@@ -357,7 +357,7 @@ echo "$json" | jq -r '.name'
 langs=$(jq '.langs' <<< "$json")
 echo "dil sayisi: $langs"
 
-jq -n --arg name "Ada" --argjson score 36 '{name: $name, score: $score}' ''',
+jq -n --arg name "Ada" --argjson score 36 '{name: $name, score: $score}'""",
         "async": r'''#!/usr/bin/env bash
 
 fetch() {

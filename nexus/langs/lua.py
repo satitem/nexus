@@ -172,7 +172,7 @@ print(string.format("gcd(48, 18) = %d", gcd(48, 18)))''',
         "binsearch": r'''local function binary_search(items, target)
   local low, high = 1, #items
   while low <= high do
-    local mid = (low + high) // 2
+    local mid = math.floor((low + high) / 2)
     if items[mid] == target then
       return mid
     elseif items[mid] < target then
@@ -204,7 +204,7 @@ end''',
     notes={
         "wordcount": "`pairs()` sırası tanımsız olduğundan anahtarlar önce bir diziye toplanıp `table.sort` ile sıralanır.",
         "error": "`tonumber` geçersiz metinde hata fırlatmaz, `nil` döndürür; hata `error()` ile atılıp `pcall` ile yakalanır.",
-        "binsearch": "Lua dizileri 1'den başladığı için 7 dördüncü elemandır (`indeks 4`); `//` tam sayı bölmesidir (Lua 5.3+).",
+        "binsearch": "Lua dizileri 1'den başladığı için 7 dördüncü elemandır (`indeks 4`); `math.floor` her sürümde (LuaJIT dahil) çalışır, Lua 5.3+'ta `(low + high) // 2` de yazılabilir.",
     },
     range_print=r'''for i = @A@, @B@ do
   print(i)
@@ -481,10 +481,11 @@ print("cube.obj kaydedildi")''',
         "sub", "rep", "reverse", "upper", "lower", "byte", "char", "floor", "ceil", "max", "min",
         "abs", "sqrt", "random", "randomseed", "huge", "pi", "tointeger", "open",
         "read", "write", "lines", "close", "time", "date", "clock", "getenv", "create", "resume",
-        "yield", "wrap", "status", "__index", "__newindex", "__call", "__tostring", "self",
+        "yield", "wrap", "status", "__index", "__newindex", "__call", "__tostring", "warn",
     ),
+    # Luau da Lua'nın söz dizimini paylaştığından imzalar Lua'ya özgü (Roblox'ta olmayan) parçalara ağırlık verir.
     signatures=(
-        "local function ", "elseif ", " ~= ", "ipairs(", "in pairs(", "setmetatable(",
-        "table.concat(", "table.insert(", "io.write(", "io.open(", "--[[", "<const>",
+        "local function ", "--[[", "io.write(", "io.read(", "io.open(", "io.lines(", "<const>",
+        "os.exit(", "math.tointeger(", "#!/usr/bin/env lua", "love.graphics", "require(\"socket",
     ),
 )

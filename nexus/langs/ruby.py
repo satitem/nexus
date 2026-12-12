@@ -426,6 +426,6 @@ puts "cube.obj kaydedildi"''',
     ),
     signatures=(
         "puts ", "def initialize", "attr_reader", "attr_accessor", ".each do |", " do |",
-        ".map { |", "elsif ", "rescue ", "require_relative", ".new(", "#{",
+        ".map { |", "elsif ", "rescue ", "require_relative", "(&:", "#{",
     ),
 )

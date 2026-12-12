@@ -29,8 +29,8 @@ PACK = LangPack(
         "artımlı bir çöp toplayıcıyla yönetilir. Eşzamanlılık tek iş parçacıklı korutinlere dayanır; "
         "Roblox'ta `task.spawn`, `task.wait` ve olaylar (`:Connect`) bu modelin üzerine kuruludur, "
         "Actor'larla paralel Luau da mümkündür. Lua'ya göre `continue`, bileşik atama (`+=`), metin "
-        "enterpolasyonu, `if` ifadesi ve hızlı bir yorumlayıcı ekler; güvenlik için `io` gibi dosya ve "
-        "işletim sistemi erişimi kaldırılmıştır (sandbox)."
+        "enterpolasyonu, `if` ifadesi ve hızlı bir yorumlayıcı ekler; güvenlik için `io` kütüphanesi ve "
+        "`os`'un dosya ve süreç işlevleri kaldırılmıştır (sandbox)."
     ),
     pitfalls=(
         "Değişkenler varsayılan olarak globaldir: `count = 0` tüm betikte görünen bir global yaratır; her zaman `local count = 0` yaz.",
@@ -99,9 +99,9 @@ print(table.concat(primes, " "))''',
 		print(tostring(i))
 	end
 end''',
-        "reverse": '''local text = "nexus"
+        "reverse": '''local text: string = "nexus"
 print(text:reverse())''',
-        "sort": '''local numbers = {5, 3, 8, 1, 9, 2}
+        "sort": '''local numbers: {number} = {5, 3, 8, 1, 9, 2}
 table.sort(numbers)
 print(table.concat(numbers, " "))''',
         "wordcount": '''local text = "elma armut elma kiraz armut elma"
@@ -220,10 +220,10 @@ print(tostring(total))''',
     cond_notmod="i % @K@ ~= 0",
     cond_and="@X@ and @Y@",
     syntax={
-        "yorum": '''-- tek satırlık yorum
+        "yorum": '''--!strict
+-- tek satırlık yorum; ilk satırdaki --!strict katı tip denetimini açar
 --[[ çok satırlı
-yorum ]]
--- dosyanın ilk satırına --!strict yazmak katı tip denetimini açar''',
+yorum ]]''',
         "degisken": '''local name = "Ada"
 local age: number = 36
 local ratio = 0.75''',
@@ -237,11 +237,11 @@ end''',
 elseif x == 0 then
 	print("sifir")
 end
-local sign = if x >= 0 then "+" else "-" -- if ifadesi''',
+local sign: string = if x >= 0 then "+" else "-" -- if ifadesi''',
         "dongu_for": '''for i = 1, 5 do
 	print(i)
 end
-for index, item in ipairs(items) do
+for index, item in items do -- genel yineleme; ipairs(items) de olur
 	print(index, item)
 end''',
         "dongu_while": '''while n > 0 do
@@ -260,7 +260,7 @@ print(ages.Ada, ages["Grace"] or 0)
 for name, age in pairs(ages) do
 	print(name, age)
 end''',
-        "metin": '''local name = "nexus"
+        "metin": '''local name: string = "nexus"
 print(`Merhaba, {name}!`)
 print(name:upper(), #name, name:sub(1, 3))
 local parts = string.split("a,b,c", ",") -- {"a", "b", "c"}
@@ -377,7 +377,7 @@ else
 	warn("HTTP hatasi: " .. tostring(result))
 end''',
         "async": '''local function fetch(name: string, delay: number)
-	task.wait(delay) -- yalnızca bu iş parçacığını bekletir
+	task.wait(delay) -- yalnızca bu görevi (thread) bekletir, diğerleri çalışır
 	print(name .. " bitti")
 end
 
@@ -392,7 +392,7 @@ RunService.Heartbeat:ConnectParallel(function()
 	for i = 1, 100000 do
 		sum += i
 	end
-	task.synchronize() -- örnekleri değiştirmeden önce seri aşamaya dön
+	task.synchronize() -- Instance'ları değiştirmeden önce seri aşamaya dön
 	print(sum)
 end)''',
         "db": '''-- Script (sunucu): oyuncu skorunu DataStore'da saklar.
@@ -418,6 +418,7 @@ local Players = game:GetService("Players")
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 local gui = Instance.new("ScreenGui")
+gui.ResetOnSpawn = false
 local box = Instance.new("TextBox")
 box.Size = UDim2.fromOffset(240, 40)
 box.PlaceholderText = "Adin?"
@@ -436,20 +437,20 @@ box.FocusLost:Connect(function(enterPressed: boolean)
 		label.Text = `Merhaba, {box.Text}!`
 	end
 end)''',
-        "random": '''local rng = Random.new()
-print(rng:NextInteger(1, 6))
-print(rng:NextNumber())
+        "random": '''local rng = Random.new() -- Random.new(42) tohumlu, tekrarlanabilir
+print(rng:NextInteger(1, 6)) -- zar
+print(rng:NextNumber()) -- [0, 1) arası ondalık
 
-local choices = { "tas", "kagit", "makas" }
-print(choices[math.random(#choices)])''',
+local choices: {string} = { "tas", "kagit", "makas" }
+print(choices[rng:NextInteger(1, #choices)])
+print(math.random(1, 6)) -- klasik Lua yolu da çalışır''',
         "datetime": '''local now = DateTime.now()
-print(now:ToIsoDate())
-
-local t = os.date("*t")
-print(`{t.day}.{t.month}.{t.year} {t.hour}:{t.min}`)
+print(now:ToIsoDate()) -- UTC, ISO 8601
+print(now:FormatLocalTime("DD.MM.YYYY HH:mm", "tr-tr")) -- yerel saat
 
 local nextWeek = DateTime.fromUnixTimestamp(now.UnixTimestamp + 7 * 24 * 3600)
-print(nextWeek:ToIsoDate())''',
+print(`Bir hafta sonra: {nextWeek:FormatLocalTime("DD.MM.YYYY", "tr-tr")}`)
+print(os.clock()) -- ölçüm için yüksek çözünürlüklü süre (saniye)''',
         "regex": '''-- Luau'da regex yok; Lua desenleri (pattern) kullanılır.
 local text = "Ada 36, Linus 54"
 for name, age in string.gmatch(text, "(%a+) (%d+)") do
@@ -491,8 +492,8 @@ end)''',
         "defer", "Heartbeat",
     ),
     signatures=(
-        "game:GetService(", "Instance.new(", ":Connect(function", "task.wait(", "task.spawn(",
-        "script.Parent", "Vector3.new(", "--!strict", ": {number}", "{[string]:", ": number?",
+        "game:GetService(", "Instance.new(", ":Connect(", "task.wait(", "task.spawn(",
+        "script.Parent", ":WaitForChild(", "--!strict", ": {number}", "{[string]:", "string.split(",
         "print(`",
     ),
 )

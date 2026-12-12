@@ -17,15 +17,19 @@ from typing import Any, Dict, List, Optional, Tuple
 from .mesh import Scene
 
 LEVELS = 64              # renk başına parlaklık basamağı
-SHADOW_LEVELS = 8
+SHADOW_LEVELS = 16
 CREASE_COS = math.cos(math.radians(38.0))
 VFOV = math.radians(34.0)
-MASK = 72                # gölge haritası çözünürlüğü
+MASK = 72                # gölge haritası çözünürlüğü (hesap)
+MASK_UP = 3              # çizimde kullanılan çift doğrusal büyütme katsayısı
+FIT_MARGIN = 0.82        # kadrajda bırakılan pay (1 = kenara dayalı)
+FIT_YAWS = 16            # kadraj hesabında denenen bakış açısı sayısı
+FIT_POINTS = 900         # kadraj hesabında kullanılan en fazla nokta
 
 
 class _Prep:
     __slots__ = ("key", "px", "py", "pz", "nx", "ny", "nz", "tris", "colors", "center", "radius",
-                 "mask", "mask_box", "ground_cols", "ymin")
+                 "mask", "mask_box", "mask_n", "ground_cols", "ymin", "fitpts", "fits")
 
 
 def corner_normals(m: Any, crease_cos: float = CREASE_COS) -> List[List[Tuple[float, float, float]]]:
@@ -61,8 +65,13 @@ def corner_normals(m: Any, crease_cos: float = CREASE_COS) -> List[List[Tuple[fl
 
 
 def _scene_key(scene: Scene) -> Tuple:
-    return tuple((id(p.mesh), len(p.mesh.vertices), len(p.mesh.faces), tuple(p.color), p.material, p.name == "zemin")
-                 for p in scene.parts)
+    """Önbellek anahtarı: ağ kimliği + boyutlar + ilk/son köşe (yerinde taşıma/döndürme yakalanır)."""
+    out = []
+    for p in scene.parts:
+        vs = p.mesh.vertices
+        out.append((id(p.mesh), id(vs), len(vs), len(p.mesh.faces), tuple(vs[0]) if vs else None,
+                    tuple(vs[-1]) if vs else None, tuple(p.color), p.material, p.name == "zemin"))
+    return tuple(out)
 
 
 def _prepare(scene: Scene) -> _Prep:
@@ -131,16 +140,108 @@ def _prepare(scene: Scene) -> _Prep:
         pr.center = c
         pr.radius = max(0.05, math.sqrt(r))
         pr.ymin = lo[1]
+        pr.fitpts = _fit_points(px, py, pz, c)
     else:
         pr.center = (0.0, 0.0, 0.0)
         pr.radius = 1.0
         pr.ymin = 0.0
+        pr.fitpts = []
+    pr.fits = {}
     pr.mask, pr.mask_box = _shadow_mask(pr)
+    pr.mask_n = MASK
+    if pr.mask is not None:
+        pr.mask = _upsample(pr.mask, MASK, MASK_UP)
+        pr.mask_n = MASK * MASK_UP
+        x0, z0, span, cell = pr.mask_box
+        pr.mask_box = (x0, z0, span, cell / MASK_UP)
     try:
         setattr(scene, "_nx_render_prep", pr)
     except Exception:
         pass
     return pr
+
+
+def _fit_points(px: List[float], py: List[float], pz: List[float],
+                c: Tuple[float, float, float]) -> List[Tuple[float, float, float]]:
+    """Kadraj için seyreltilmiş nokta kümesi (merkeze göre); uç noktalar her zaman dahil."""
+    n = len(px)
+    step = max(1, n // FIT_POINTS)
+    idx = set(range(0, n, step))
+    for key in (lambda i: px[i], lambda i: py[i], lambda i: pz[i], lambda i: px[i] + py[i] + pz[i],
+                lambda i: px[i] - py[i] + pz[i], lambda i: px[i] + py[i] - pz[i], lambda i: -px[i] + py[i] + pz[i]):
+        idx.add(min(range(n), key=key))
+        idx.add(max(range(n), key=key))
+    cx, cy, cz = c
+    return [(px[i] - cx, py[i] - cy, pz[i] - cz) for i in sorted(idx)]
+
+
+def _fit_distance(pr: _Prep, pitch: float, aspect: float) -> float:
+    """Verilen eğim ve en-boy oranında sahneyi her yaw açısında kadraja sığdıran uzaklık.
+
+    Yaw'dan bağımsızdır: dönen kamerada (nexus-video) nesne büyüyüp küçülmez."""
+    key = (round(pitch, 3), round(aspect, 3))
+    d = pr.fits.get(key)
+    if d is not None:
+        return d
+    tv = math.tan(VFOV / 2) * FIT_MARGIN
+    th = tv * aspect
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    best = 0.0
+    rmax = 0.0
+    pts = pr.fitpts
+    for (ox, oy, oz) in pts:
+        rr = ox * ox + oy * oy + oz * oz
+        if rr > rmax:
+            rmax = rr
+    for k in range(FIT_YAWS):
+        a = 2.0 * math.pi * k / FIT_YAWS
+        dx, dy, dz = cp * math.sin(a), sp, cp * math.cos(a)
+        fx, fy, fz = -dx, -dy, -dz
+        rl = math.sqrt(fx * fx + fz * fz) or 1.0
+        rx, rz = -fz / rl, fx / rl
+        ux, uy, uz = -rz * fy, rz * fx - rx * fz, rx * fy
+        ith, itv = 1.0 / th, 1.0 / tv
+        for (ox, oy, oz) in pts:
+            of = ox * fx + oy * fy + oz * fz
+            xr = ox * rx + oz * rz
+            yu = ox * ux + oy * uy + oz * uz
+            need = (xr if xr > 0 else -xr) * ith
+            nv = (yu if yu > 0 else -yu) * itv
+            if nv > need:
+                need = nv
+            need -= of
+            if need > best:
+                best = need
+    d = max(best, math.sqrt(rmax) * 1.08, 0.05)
+    if len(pr.fits) > 64:
+        pr.fits.clear()
+    pr.fits[key] = d
+    return d
+
+
+def _upsample(g: List[float], n: int, k: int) -> List[float]:
+    """n×n ızgarayı çift doğrusal olarak k kat büyütür (yumuşak gölge kenarı)."""
+    m = n * k
+    out = [0.0] * (m * m)
+    for j in range(m):
+        fy = (j + 0.5) / k - 0.5
+        j0 = int(math.floor(fy))
+        ty = fy - j0
+        j1 = min(n - 1, j0 + 1)
+        j0 = max(0, j0)
+        r0 = j0 * n
+        r1 = j1 * n
+        row = j * m
+        for i in range(m):
+            fx = (i + 0.5) / k - 0.5
+            i0 = int(math.floor(fx))
+            tx = fx - i0
+            i1 = min(n - 1, i0 + 1)
+            i0 = max(0, i0)
+            a = g[r0 + i0] + (g[r0 + i1] - g[r0 + i0]) * tx
+            b = g[r1 + i0] + (g[r1 + i1] - g[r1 + i0]) * tx
+            out[row + i] = a + (b - a) * ty
+    return out
 
 
 def _shadow_mask(pr: _Prep) -> Tuple[Optional[List[float]], Tuple[float, float, float, float]]:
@@ -247,13 +348,13 @@ def _palette(colors: List[Tuple[Tuple[int, int, int], str]]) -> List[bytes]:
 
 
 def _bg_rows(h: int, background: Optional[Tuple[int, int, int]]) -> List[Tuple[int, int, int]]:
-    rows = []
+    """Arka plan satır renkleri: renk verilirse düz (renk anahtarlama için), yoksa yumuşak geçiş."""
     if background is not None:
-        top = tuple(min(255, int(c * 1.06 + 4)) for c in background)
-        bot = tuple(int(c * 0.9) for c in background)
-    else:
-        top = (246, 248, 252)
-        bot = (200, 208, 222)
+        flat = tuple(max(0, min(255, int(c))) for c in background)
+        return [flat] * h  # type: ignore[list-item]
+    rows = []
+    top = (246, 248, 252)
+    bot = (200, 208, 222)
     for y in range(h):
         t = y / max(1, h - 1)
         t = t * t * (3 - 2 * t)
@@ -270,10 +371,8 @@ def _render(scene: Scene, width: int, height: int, yaw_deg: float, pitch_deg: fl
     # kamera
     cx, cy, cz = pr.center
     aspect = W / float(H)
-    hfov = 2 * math.atan(math.tan(VFOV / 2) * aspect)
-    fov = min(VFOV, hfov)
-    dist = float(distance) if distance else pr.radius / math.sin(fov / 2) * 1.04
     yaw, pitch = math.radians(yaw_deg), math.radians(max(-89.0, min(89.0, pitch_deg)))
+    dist = float(distance) if distance else _fit_distance(pr, pitch, aspect)
     ex = cx + dist * math.cos(pitch) * math.sin(yaw)
     ey = cy + dist * math.sin(pitch)
     ez = cz + dist * math.cos(pitch) * math.cos(yaw)
@@ -484,7 +583,7 @@ def _apply_shadow(pr: _Prep, cb: List[int], W: int, H: int, bg_base: int, eye: T
     ground_lo = [c * LEVELS for c in pr.ground_cols]
     gset = set(pr.ground_cols)
     inv_cell = 1.0 / cell
-    n = MASK
+    n = pr.mask_n
     hw, hh = W / 2.0, H / 2.0
     for y in range(sy0, sy1):
         vy = -(y + 0.5 - hh) / focal
@@ -519,7 +618,7 @@ def _apply_shadow(pr: _Prep, cb: List[int], W: int, H: int, bg_base: int, eye: T
                 cb[p] = rowbg + min(SHADOW_LEVELS - 1, int(s * SHADOW_LEVELS))
             else:
                 base = (v // LEVELS) * LEVELS
-                nvl = v - int(s * 14)
+                nvl = v - int(s * 14.0)
                 cb[p] = base if nvl < base else nvl
     del ground_lo
 
@@ -566,12 +665,15 @@ def png_bytes(width: int, height: int, rgb: bytes, level: int = 6) -> bytes:
 
 def render_png(scene: Scene, path: Any, width: int = 480, height: int = 360, **kw: Any) -> Path:
     """Sahneyi PNG olarak yazar (varsayılan 2x süper örnekleme)."""
-    ss = int(kw.pop("ss", 2))
-    yaw = float(kw.pop("yaw_deg", 35.0))
-    pitch = float(kw.pop("pitch_deg", 25.0))
+    ss = max(1, min(3, int(kw.pop("ss", 2))))
+    view = getattr(scene, "view", None) or (35.0, 25.0)
+    yaw = float(kw.pop("yaw_deg", view[0]))
+    pitch = float(kw.pop("pitch_deg", view[1]))
     distance = kw.pop("distance", None)
     background = kw.pop("background", None)
-    rgb = _render(scene, width, height, yaw, pitch, distance, background, max(1, min(3, ss)))
+    if kw:
+        raise TypeError("render_png: bilinmeyen argüman(lar): %s" % ", ".join(sorted(kw)))
+    rgb = _render(scene, width, height, yaw, pitch, distance, background, ss)
     if ss == 2:
         rgb = downsample2(rgb, width, height)
     elif ss == 3:

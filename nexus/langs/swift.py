@@ -339,7 +339,7 @@ do {
 } catch {
     print("JSON hatasi: \(error)")
 }''',
-        "async": r'''// Swift 5.7+: main.swift içinde üst düzey `await` (Apple'da macOS 12+).
+        "async": r'''// Swift 5.7+: main.swift içinde üst düzey `await` kullanılabilir.
 func fetch(_ name: String, delayMs: UInt64) async -> String {
     try? await Task.sleep(nanoseconds: delayMs * 1_000_000)
     return "\(name) bitti"
@@ -357,7 +357,8 @@ await run()''',
 // Package.swift: .package(url: "https://github.com/vapor/vapor.git", from: "4.0.0")
 import Vapor
 
-let app = Application(try Environment.detect())
+let env = try Environment.detect()
+let app = Application(env)
 defer { app.shutdown() }
 
 app.http.server.configuration.hostname = "127.0.0.1"
@@ -368,7 +369,8 @@ app.get("hello") { req -> String in
 }
 
 try app.run()''',
-        "db": r'''// Apple platformlarında SQLite3 modülü hazır gelir (Linux'ta libsqlite3-dev gerekir).
+        "db": r'''// Apple platformlarında SQLite3 modülü hazır gelir; Linux'ta libsqlite3-dev ve
+// SPM'de bir sistem kütüphanesi hedefi (module map) gerekir.
 import SQLite3
 
 var db: OpaquePointer?
@@ -527,7 +529,8 @@ do {
         "Any", "as", "await", "false", "is", "nil", "self", "Self", "super", "throws", "true", "try",
         "async", "actor", "some", "any", "mutating", "nonmutating", "override", "final", "lazy",
         "weak", "unowned", "convenience", "required", "optional", "dynamic", "indirect", "didSet",
-        "willSet", "get", "set", "prefix", "postfix", "infix", "nonisolated",
+        "willSet", "get", "set", "prefix", "postfix", "infix", "nonisolated", "isolated",
+        "associativity", "borrowing", "consuming", "macro",
     ),
     builtins=(
         "print", "readLine", "String", "Int", "Double", "Float", "Bool", "Character", "Array",
@@ -543,6 +546,6 @@ do {
     ),
     signatures=(
         "func ", "guard let ", "if let ", "import Foundation", "import SwiftUI", "\\(",
-        "$0", "let ", "var ", "print(", "?? ", "override func ",
+        "$0", "let ", "var ", "print(", ".joined(separator: ", "override func ",
     ),
 )

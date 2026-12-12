@@ -567,7 +567,7 @@ echo "cube.obj kaydedildi" . PHP_EOL;''',
         "RuntimeException", "TypeError", "DateTimeImmutable", "Closure", "PHP_EOL",
     ),
     signatures=(
-        "<?php", "?>", "<?=", "$this->", "PHP_EOL", "public function ", " as $", "$_GET[",
-        "$_POST[", "require_once ", "declare(strict_types", "::class",
+        "<?php", "<?=", "$this->", "PHP_EOL", "public function ", " as $", "$_GET[", "$_POST[",
+        "$_SERVER[", "require_once ", "declare(strict_types", "function __construct(",
     ),
 )

@@ -15,7 +15,7 @@ PACK = LangPack(
     paradigm="zorunlu (imperative), yapısal, eşzamanlı; sınıf ve kalıtım yerine struct, metot ve arayüzlerle bileşim",
     typing="statik ve güçlü; `:=` ile tip çıkarımı, örtük (yapısal) arayüz uyumu, Go 1.18'den beri jenerikler",
     execution="derlenir: gc derleyicisi kaynak kodu yerel makine koduna çevirir; çıktı, çalışma zamanını da içeren tek bir çalıştırılabilir dosyadır",
-    memory="otomatik: eşzamanlı, düşük duraklamalı işaretle-ve-süpür (mark-and-sweep) çöp toplayıcı; kaçış analizi değişkenin yığında mı öbekte mi yaşayacağını seçer",
+    memory="otomatik: eşzamanlı, düşük duraklamalı işaretle-ve-süpür (mark-and-sweep) çöp toplayıcı; kaçış analizi (escape analysis) değişkenin yığında (stack) mı öbekte (heap) mi yaşayacağını derleme anında seçer",
     used_for="bulut altyapısı, mikroservisler, ağ ve web sunucuları, komut satırı araçları, DevOps araçları",
     tooling="go komutu (build / run / test / mod), Go modülleri (go.mod), gofmt (biçim), go vet ve staticcheck (statik analiz), gopls (dil sunucusu), Delve (hata ayıklama)",
     ext=".go",
@@ -779,7 +779,7 @@ func main() {
         "WriteFile", "Join", "Split", "Fields", "TrimSpace", "WaitGroup", "Mutex",
     ),
     signatures=(
-        "package main", "func main()", "fmt.Println(", "fmt.Printf(", "err != nil", "import (",
-        "func (", "go func(", "make(chan ", ":= range ", "defer ", "[]string{",
+        "package main", "func main()", "fmt.Println(", "fmt.Printf(", "err != nil", "if err := ",
+        "func (", "go func(", "make(chan ", ":= range ", "map[string]", "[]string{",
     ),
 )

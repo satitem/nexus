@@ -652,9 +652,9 @@ def b_saturn(ctx: Ctx) -> List[PS]:
     rings = [P.lathe([(1.4 * r, -0.02 * r), (1.86 * r, -0.02 * r), (1.86 * r, 0.02 * r), (1.4 * r, 0.02 * r)], n, loop=True),
              P.lathe([(1.93 * r, -0.015 * r), (2.3 * r, -0.015 * r), (2.3 * r, 0.015 * r), (1.93 * r, 0.015 * r)], n, loop=True)]
     for m in rings:
-        m.rotate_x(-18).rotate_z(12)
+        m.rotate_x(20).rotate_z(-9)
     for p in out:
-        p.mesh.rotate_x(-18).rotate_z(12)
+        p.mesh.rotate_x(20).rotate_z(-9)
     out.append(PS("iç halka", rings[0], (216, 196, 150)))
     out.append(PS("dış halka", rings[1], (190, 170, 130)))
     return out
