@@ -238,7 +238,7 @@ def normalize(model_key: str, words: Sequence[str], threshold: float = 0.6) -> D
     if net is None or not words:
         return {}
     try:
-        probs = net.cls_probs([_cls_input(key, w) for w in words])
+        probs = net.cls_probs([_cls_input(model_key, w) for w in words])
     except Exception:
         return {}
     out: Dict[str, str] = {}

@@ -180,6 +180,27 @@ class NoWeightsTest(unittest.TestCase):
         self.assertEqual(NN.TARGET_STEPS, 10_000_000)
         self.assertEqual({s.kind for s in NN.NETS.values()}, {"lm", "cls"})
 
+    def test_normalize_uses_net(self) -> None:
+        """normalize() ağın olasılıklarını gerçekten kullanır (eskiden tanımsız değişken yüzünden
+        hata sessizce yutulup hep {} dönüyordu)."""
+        class FakeNet:
+            kind = "cls"
+            labels = [NN.NONE_LABEL, "kırmızı", "küp"]
+            seen = []
+
+            def cls_probs(self, words):
+                FakeNet.seen = list(words)
+                return np.array([[0.05, 0.9, 0.05] if w.startswith("k") and "rm" in w else [0.9, 0.05, 0.05]
+                                 for w in words], dtype=np.float32)
+
+        NN.reset()
+        NN._cache["nexus-video"] = FakeNet()
+        try:
+            self.assertEqual(NN.normalize("nexus-video", ["kırmzı", "deniz"]), {"kırmzı": "kırmızı"})
+            self.assertEqual(FakeNet.seen, ["kirmzi", "deniz"])          # video girdisi ASCII'ye katlanır
+        finally:
+            NN.reset()
+
     def test_apply_mapping_folded(self) -> None:
         m = {"kirmzi": "kırmızı", "kübü": "küp"}
         self.assertEqual(NN.apply_mapping("Kırmzı kübü yap", m), "kırmızı küp yap")
