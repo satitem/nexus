@@ -337,8 +337,8 @@ shutil.rmtree(HEDEF, ignore_errors=True)
 
 K_INTRO = """# nexus — sinir ağlarını sıfırdan eğit (Google Colab TPU)
 
-nexus'un altı modelinin kendi küçük sinir ağları (~10,8 milyon parametre) rastgele başlangıçtan
-eğitilir; hazır ağırlık ya da dış model yoktur. Ayrıntı: [satitem/nexus](https://github.com/satitem/nexus).
+nexus'un yedi modelinin kendi küçük sinir ağları (~10,8 milyon parametre) rastgele başlangıçtan
+eğitilir; hazır ağırlık ya da dış model yoktur. Hangi ağların eğitileceği 4. hücrede (`MODELLER`). Ayrıntı: [satitem/nexus](https://github.com/satitem/nexus).
 
 1. **Çalışma zamanı → Çalışma zamanı türünü değiştir → TPU** (Google AI Pro / Colab Pro ile daha
    güçlü TPU ve daha uzun oturum gelir).
@@ -385,6 +385,10 @@ if not os.path.isdir(os.path.join(HEDEF, "nexus")):
     if r.returncode != 0:
         print(r.stderr[-800:])
         raise SystemExit("nexus indirilemedi.")
+YAMA = os.path.join(KOK, "kod-yama.tgz")   # isteğe bağlı: GitHub'a henüz gönderilmemiş kod
+if os.path.exists(YAMA):
+    subprocess.run(["tar", "xzf", YAMA, "-C", HEDEF], check=True)
+    print("kod yaması uygulandı:", YAMA)
 for p in (HEDEF, os.path.join(HEDEF, "tools")):
     if p not in sys.path:
         sys.path.insert(0, p)
@@ -395,18 +399,35 @@ print("nexus", nexus.__version__)
 
 K_SETTINGS = r'''# 4) Ayarlar
 HEDEF_ADIM = 10_000_000          # her ağ için toplam eğitim adımı
-MODELLER = "nexus-mini,nexus-core,nexus-deep,nexus-code,nexus-video,nexus-3d"
+MODELLER = "nexus-mini,nexus-core,nexus-deep,nexus-code,nexus-video,nexus-3d,nexus-musix"
 OTURUM_SAAT = 11.5               # bu oturumda en fazla eğitim süresi (Colab oturum sınırının altında tut)
 VERI = "/content/sinir-veri"     # hızlı yerel disk; Drive'daki kopyadan doldurulur
 CIKTI = os.path.join(KOK, "egitim")
 WIKI_MB, GIRIS_MB, KOD_MB, KELIME_ORNEK = 600, 200, 300, 3_000_000
 GEREKLI = ["wiki.txt", "wiki-giris.txt", "kod.txt", "video-kelime.tsv", "3d-kelime.tsv"]
+MUSIX = ["musix.txt", "musix-sinama.txt"]   # nexus-musix: SymbTr makam müziği derlemi (CC BY-NC-SA 4.0)
 os.makedirs(VERI, exist_ok=True)
 '''
 
 K_DATA = r'''# 5) Eğitim verisi — ilk oturumda hazırlanıp Drive'a yazılır (~30 dk), sonraki oturumlarda kopyalanır
 import multiprocessing, shutil, urllib.request
 DRIVE_VERI = os.path.join(KOK, "veri")
+if "nexus-musix" in MODELLER:
+    if all(os.path.exists(os.path.join(DRIVE_VERI, f)) for f in MUSIX):
+        for f in MUSIX:
+            shutil.copyfile(os.path.join(DRIVE_VERI, f), os.path.join(VERI, f))
+    else:
+        if not os.path.isdir("/content/symbtr/txt"):
+            subprocess.run("git clone -q --depth 1 --filter=blob:none --sparse https://github.com/MTG/SymbTr.git "
+                           "/content/symbtr && cd /content/symbtr && git sparse-checkout set txt",
+                           shell=True, check=True)
+        import musix_veri
+        musix_veri.main(["--kaynak", "/content/symbtr/txt", "--cikti", VERI])
+        for f in MUSIX + ["musix-ozet.json"]:
+            shutil.copyfile(os.path.join(VERI, f), os.path.join(DRIVE_VERI, f))
+    print("musix verisi hazır")
+if all(m.strip() == "nexus-musix" for m in MODELLER.split(",")):
+    GEREKLI = []                                  # yalnızca musix: Vikipedi verisi gerekmez
 if all(os.path.exists(os.path.join(DRIVE_VERI, f)) for f in GEREKLI):
     for f in GEREKLI:
         if not os.path.exists(os.path.join(VERI, f)):
@@ -439,6 +460,8 @@ print("veri hazır · %.1f dk" % ((time.time() - T0) / 60))
 '''
 
 K_TRAIN = r'''# 6) Eğitim — her 20 dakikada Drive'a kaydeder; süre dolunca son kez kaydedip durur
+for _m in [m for m in list(sys.modules) if m == "sinir_egit" or m == "nexus" or m.startswith("nexus.")]:
+    del sys.modules[_m]                           # yeniden çalıştırmada güncel kodu yükle
 import sinir_egit
 kalan_saat = OTURUM_SAAT - (time.time() - T0) / 3600
 print("Bu oturumdaki eğitim süresi: %.2f saat" % kalan_saat, flush=True)
@@ -455,7 +478,8 @@ from nexus.models import get_model
 print(AnswerEngine(get_model("nexus-core")).answer("/sinir"))
 for m, soru in (("nexus-core", "/sinir yaz Ankara"), ("nexus-mini", "/sinir yaz İstanbul"),
                 ("nexus-deep", "/sinir yaz Türkiye"), ("nexus-code", "/sinir yaz def fibonacci(n):"),
-                ("nexus-3d", "/sinir eşle kırmzı kübü silndir"), ("nexus-video", "/sinir eşle gün batımnda teknee")):
+                ("nexus-3d", "/sinir eşle kırmzı kübü silndir"), ("nexus-video", "/sinir eşle gün batımnda teknee"),
+                ("nexus-musix", "hicaz makamında 20 saniyelik bir şarkı")):
     print("\n=== %s · %s\n%s" % (m, soru, AnswerEngine(get_model(m)).answer(soru)[:900]))
 print("\nAğırlıklar Drive'da:", CIKTI)
 '''
