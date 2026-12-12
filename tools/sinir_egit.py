@@ -406,12 +406,14 @@ def main(argv=None) -> int:
     ap.add_argument("--max-mb", type=float, default=0, help="dil modeli verisini kısalt (milyon karakter)")
     ap.add_argument("--kucuk", action="store_true", help="küçük mimari (yerel deneme)")
     ap.add_argument("--lr", type=float, default=0, help="en yüksek öğrenme hızı (0 = varsayılan)")
+    ap.add_argument("--tur", choices=("oto", "f32", "bf16"), default="oto",
+                    help="matris çarpımı türü (oto: TPU'da bf16, diğerlerinde f32)")
     a = ap.parse_args(argv)
 
     import jax
     backend = jax.default_backend()
     devices = jax.devices()
-    dtype = "bf16" if backend == "tpu" else "f32"
+    dtype = a.tur if a.tur != "oto" else ("bf16" if backend == "tpu" else "f32")
     K = a.parca or (100 if backend in ("tpu", "gpu") else 10)
     out_dir = Path(a.cikti)
     ckpt_dir = out_dir / "ckpt"
