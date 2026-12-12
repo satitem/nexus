@@ -89,7 +89,7 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
 | 5 | `nexus-video` | video | her mesaj bir video istemi → MP4 + PNG afiş (istemde "gif" geçerse GIF de) |
 | 6 | `nexus-3d` | 3B | her mesaj bir 3B istem → OBJ+MTL, STL, glTF, PNG, HTML görüntüleyici |
 | 7 | `nexus-musix` | müzik | her mesaj bir şarkı istemi → makam + usul + güfte; MP3 (ffmpeg varsa) / WAV, MIDI, güfte (.lrc) |
-| 8 | `nexus-foto` | fotoğraf | her mesaj bir fotoğraf istemi → kendi sinir ağıyla 110 konuda 32×32 fotoğraf, 256×256 PNG (varsayılan 4 aday) |
+| 8 | `nexus-foto` | fotoğraf | her mesaj bir fotoğraf istemi → kendi sinir ağıyla 110 konuda 32×32 fotoğraf, 4K (3840×3840) PNG (varsayılan 4 aday) |
 
 ## Kullanım
 
@@ -192,6 +192,8 @@ kod senin kullanıcı yetkilerinle çalışır, güvenmediğin kodu çalıştır
   roket, kuş, balık, çöp adam...; tırnak içindeki yazılar; kamera hareketleri; piksel, neon, eski
   film, sinematik stiller; "önce..., sonra..." ile çoklu çekim; nexus-3d ile 3B çekimler) ve
   sahneyi kare kare çizer. Varsayılan 4 sn · 12 fps · 320×180; en çok 12 sn, 24 fps, 640×360.
+  MP4 ve PNG afiş varsayılan olarak **4K**'ya (3840×2160) büyütülür (ffmpeg Lanczos + keskinleştirme; `--kucuk` ile
+  çizim boyutunda kalır). GIF ve kareler çizim boyutundadır.
   Çıktı MP4'tür (H.264, `ffmpeg` gerekir); istemde "gif" geçerse ya da `--gif` verilirse GIF de
   üretilir. ffmpeg bulunamazsa video GIF olarak verilir.
 - **nexus-3d**: 65 şekil/nesne (küp, küre, simit, dişli çark, merdiven, vazo, ev, ağaç, masa,
@@ -230,7 +232,7 @@ Türkçe istemden fotoğraf: `/foto kedi`, `nexus --foto "denizde gemi fotoğraf
 - **Kendi sinir ağı:** `nexus-foto` (~10,8 M parametre) fotoğrafı soldan sağa, yukarıdan aşağı
   piksel piksel yazan bir dil modelidir. Her eğitim örneği tam bir fotoğraftır: 24 karakterlik
   Türkçe konu adı + 32×32 = 1024 piksel; her piksel k-ortalamalarla bulunmuş 200 renklik paletten
-  bir "harf"tir. Ağ yalnızca palet renklerinden seçer; nexus sonucu 256×256'ya büyütür.
+  bir "harf"tir. Ağ yalnızca palet renklerinden seçer; nexus sonucu 4K'ya (3840×3840) büyütür: Lanczos-3 ile adım adım ×2 ve ara adımlarda hafif keskinleştirme (`nexus/foto/buyut.py`, sinir ağı değil; yeni ayrıntı eklemez). `--kucuk` eski 256 boyutunu verir.
 - **Konular:** CIFAR-10 ve CIFAR-100'deki 110 sınıf, Türkçe adlarıyla: kedi, köpek, at, geyik,
   kurbağa, kuş, uçak, araba, gemi, kamyon, elma, gül, ayçiçeği, deniz, dağ, orman, bulut, köprü,
   kale, tren, tilki, aslan, kaplan ... Türkçe ekler anlaşılır ("köpeğin resmi", "atlar").

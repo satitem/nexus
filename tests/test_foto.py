@@ -88,7 +88,9 @@ class ProceduralTest(TempOut):
         self.assertFalse(res.neural)
         png = res.files["png"].read_bytes()
         self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
-        self.assertEqual((res.width, res.height), (640, 360))
+        self.assertEqual((res.width, res.height), (3840, 2160))      # 640×360 sahne 4K'ya büyütülür
+        small = F.generate("gün batımında denizde tekne fotoğrafı", out_stem=Path(self.tmp) / "b", uhd=False)
+        self.assertEqual((small.width, small.height), (640, 360))
 
     def test_handle(self) -> None:
         state = {}
@@ -170,11 +172,16 @@ class NeuralTest(TempOut):
         self.assertTrue(np.allclose(last[1], full, atol=1e-3))
 
     def test_generate_and_handle_with_net(self) -> None:
-        res = F.generate("kedi fotoğrafı yap", out_stem=Path(self.tmp) / "k")
+        res = F.generate("kedi fotoğrafı yap", out_stem=Path(self.tmp) / "k", uhd=False)
         self.assertTrue(res.neural)
         self.assertEqual(res.count, 4)
         self.assertEqual(sorted(res.files), ["png", "png1", "png2", "png3", "png4"])
         self.assertEqual((res.width, res.height), (4 * F.UPSCALE, 4 * F.UPSCALE))
+        one = F.generate("kedi fotoğrafı", n=1, out_stem=Path(self.tmp) / "k4")
+        self.assertEqual(sorted(one.files), ["png"])
+        self.assertEqual((one.width, one.height), (3840, 3840))
+        from nexus.video.encode import read_png
+        self.assertEqual(read_png(one.files["png"].read_bytes())[:2], (3840, 3840))
         other = F.generate("deniz fotoğrafı", out_stem=Path(self.tmp) / "d")
         self.assertFalse(other.neural)
         self.assertTrue(any("bilmiyor" in n for n in other.notes))
@@ -259,3 +266,38 @@ class TrainerAlignTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UpscaleTest(unittest.TestCase):
+    def test_to_4k_shape_and_flat_color(self) -> None:
+        import numpy as np
+        from nexus.foto.buyut import to_4k, target_size
+        self.assertEqual(target_size(32, 32), (3840, 3840))
+        self.assertEqual(target_size(360, 640), (2160, 3840))
+        self.assertEqual(target_size(320, 180), (3840, 2160))
+        flat = np.full((32, 32, 3), (200, 40, 90), np.uint8)
+        big = to_4k(flat)
+        self.assertEqual(big.shape, (3840, 3840, 3))
+        self.assertEqual(big.dtype, np.uint8)
+        self.assertTrue((big == flat[0, 0]).all())            # düz renk düz kalır (ağırlıklar toplamı 1)
+
+    def test_gradient_stays_ordered(self) -> None:
+        import numpy as np
+        from nexus.foto.buyut import to_4k
+        ramp = np.repeat(np.linspace(0, 255, 32).astype(np.uint8)[None, :, None], 18, 0).repeat(3, 2)
+        big = to_4k(ramp, long_side=640)
+        self.assertEqual(big.shape, (360, 640, 3))
+        row = big[180, 40:600, 0].astype(int)
+        self.assertGreaterEqual(int(np.diff(row).min()), -2)    # neredeyse tekdüze artış (küçük çınlama payı)
+        self.assertLess(int(row[0]), int(row[-1]))
+
+    def test_png_array_roundtrip(self) -> None:
+        import numpy as np
+        from nexus.video.encode import read_png, write_png_array
+        rng = np.random.default_rng(3)
+        img = rng.integers(0, 256, (45, 61, 3), dtype=np.uint8)
+        with tempfile.TemporaryDirectory() as d:
+            p = write_png_array(Path(d) / "x.png", img, strip=7)
+            w, h, rgb = read_png(p.read_bytes())
+        self.assertEqual((w, h), (61, 45))
+        self.assertTrue(np.array_equal(np.frombuffer(rgb, np.uint8).reshape(45, 61, 3), img))

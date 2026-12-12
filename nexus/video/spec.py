@@ -93,3 +93,12 @@ class VideoResult:
     spec: VideoSpec
     elapsed: float
     notes: List[str] = field(default_factory=list)
+    out_width: int = 0          # MP4/afiş boyutu (4K büyütüldüyse 3840...); 0 = width
+    out_height: int = 0
+
+    @property
+    def size_text(self) -> str:
+        ow, oh = self.out_width or self.width, self.out_height or self.height
+        if (ow, oh) == (self.width, self.height):
+            return "%d×%d" % (ow, oh)
+        return "%d×%d (4K; %d×%d çizildi)" % (ow, oh, self.width, self.height)

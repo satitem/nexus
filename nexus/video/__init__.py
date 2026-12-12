@@ -131,11 +131,12 @@ def _default_stem(title: str) -> Path:
 def generate(text: str, *, seconds: Optional[float] = None, fps: Optional[int] = None,
              size: Optional[Tuple[int, int]] = None, formats: Sequence[str] = ("mp4", "png"),
              out_stem: Optional[Path] = None, seed: Optional[int] = None,
-             progress: Optional[Callable[[int, int], None]] = None) -> VideoResult:
+             progress: Optional[Callable[[int, int], None]] = None, uhd: bool = True) -> VideoResult:
     """İstemden video üretir. Dosyalar `out_stem` + uzantı olarak yazılır.
 
     Varsayılan MP4 + PNG afiş. GIF istemde "gif" geçerse ya da `formats` içindeyse üretilir;
-    ffmpeg yoksa ya da MP4 yazılamazsa video GIF olarak verilir."""
+    ffmpeg yoksa ya da MP4 yazılamazsa video GIF olarak verilir.
+    uhd (varsayılan): MP4 ve afiş 4K'ya (uzun kenar 3840) büyütülür; GIF ve kareler çizim boyutunda kalır."""
     from .compose import Timeline
     from .encode import Mp4Writer, write_png
 
@@ -156,13 +157,18 @@ def generate(text: str, *, seconds: Optional[float] = None, fps: Optional[int] =
     n = tl.n
     w, h = spec.width, spec.height
     files: Dict[str, Path] = {}
+    out_w, out_h = w, h
+    if uhd:
+        from ..foto.buyut import target_size
+        out_h, out_w = target_size(h, w)
+        out_w, out_h = out_w - out_w % 2, out_h - out_h % 2
 
     # 1) MP4 kodlayıcı (ffmpeg); yoksa video GIF olur
     mp4_writer = None
     if "mp4" in fmts:
         ff = ffmpeg_path()
         if ff:
-            mp4_writer = Mp4Writer(Path(str(stem) + ".mp4"), w, h, spec.fps, ff)
+            mp4_writer = Mp4Writer(Path(str(stem) + ".mp4"), w, h, spec.fps, ff, out_size=(out_w, out_h))
             if mp4_writer.proc is None:
                 notes.append("MP4 yazılamadı (%s); GIF üretildi." % mp4_writer.error)
                 mp4_writer = None
@@ -211,7 +217,14 @@ def generate(text: str, *, seconds: Optional[float] = None, fps: Optional[int] =
                     raise
                 notes.append("Yerine GIF üretildi.")
     if "png" in fmts and poster is not None:
-        files["png"] = write_png(Path(str(stem) + ".png"), w, h, poster)
+        if (out_w, out_h) != (w, h):
+            import numpy as np
+            from ..foto.buyut import to_4k
+            from .encode import write_png_array
+            files["png"] = write_png_array(Path(str(stem) + ".png"),
+                                           to_4k(np.frombuffer(bytes(poster), np.uint8).reshape(h, w, 3)))
+        else:
+            files["png"] = write_png(Path(str(stem) + ".png"), w, h, poster)
     if "frames" in fmts:
         folder = Path(str(stem) + "_kareler")
         folder.mkdir(parents=True, exist_ok=True)
@@ -219,9 +232,10 @@ def generate(text: str, *, seconds: Optional[float] = None, fps: Optional[int] =
             write_png(folder / ("kare_%03d.png" % i), w, h, tl.frame(i))
         files["frames"] = folder
     spec.notes = notes
+    big = "mp4" in files or "png" in files
     return VideoResult(files=files, width=w, height=h, fps=spec.fps, frames=n,
                        seconds=spec.seconds, spec=spec, elapsed=round(time.perf_counter() - t0, 2),
-                       notes=notes)
+                       notes=notes, out_width=out_w if big else w, out_height=out_h if big else h)
 
 
 # ---------------------------------------------------------------------- yetenekler
@@ -261,7 +275,8 @@ def capabilities() -> str:
                      % ", ".join(shapes[:18]))
     lines += [
         "- **Birden çok çekim:** \"önce gün doğuyor, sonra kuşlar uçuyor\" (sonra / ardından / en sonunda)",
-        "- **Biçim:** varsayılan 4 sn · 12 fps · 320×180; \"kare\", \"dikey\", \"hd\", \"640x360\", "
+        "- **Biçim:** varsayılan 4 sn · 12 fps · 320×180 çizilir, MP4 ve afiş 4K'ya (3840×2160) büyütülür; "
+        "\"kare\", \"dikey\", \"hd\", \"640x360\", "
         "\"5 saniyelik\", \"24 fps\", \"gif olarak\"",
         "- **Yazı:** tırnak içindeki metin başlık olur (Türkçe harfler desteklenir)",
         "", "**Örnekler:** \"gün batımında denizde yüzen bir tekne\" · \"dönen kırmızı küp\" · "
@@ -329,8 +344,8 @@ def handle(text: str, state: Optional[dict] = None) -> Optional[Reply]:
         lines.append("Anladıklarım: " + ", ".join(spec.understood))
     if spec.unknown:
         lines.append("Anlamadıklarım: " + ", ".join(spec.unknown))
-    lines += ["", "`%g sn · %d×%d · %d kare · %d fps · üretim %.1f sn`"
-              % (res.seconds, res.width, res.height, res.frames, res.fps, res.elapsed), "",
+    lines += ["", "`%g sn · %s · %d kare · %d fps · üretim %.1f sn`"
+              % (res.seconds, res.size_text, res.frames, res.fps, res.elapsed), "",
               "**Dosyalar**"]
     lines += _fmt_files(res.files)
     for n in res.notes:
@@ -341,7 +356,8 @@ def handle(text: str, state: Optional[dict] = None) -> Optional[Reply]:
     main = res.files.get("mp4") or res.files.get("gif")
     art = Artifact(kind="video", title=spec.title, path=str(main) if main else None,
                    files={k: str(v) for k, v in res.files.items()},
-                   data={"width": res.width, "height": res.height, "fps": res.fps,
+                   data={"width": res.out_width or res.width, "height": res.out_height or res.height,
+                         "fps": res.fps,
                          "frames": res.frames, "seconds": res.seconds})
     if main:
         state["video.last"] = str(main)

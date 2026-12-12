@@ -305,7 +305,7 @@ MODELS: List[NexusModel] = [
         code_bias=False,
         description=("Her mesaj bir fotoğraf istemidir. Kendi sinir ağı (~10,8 M parametre, CIFAR-10/100 ile "
                      "sıfırdan eğitilir) 110 konuda (kedi, köpek, at, uçak, gül, deniz, dağ ...) 32×32 piksellik "
-                     "fotoğrafı piksel piksel üretir; nexus 256×256'ya büyütüp PNG olarak verir (varsayılan 4 aday). "
+                     "fotoğrafı piksel piksel üretir; nexus 4K'ya (3840×3840) büyütüp PNG olarak verir (varsayılan 4 aday). "
                      "Ağ yoksa ya da konu bilinmiyorsa sahne nexus-video'nun kurallı çizim motoruyla çizilir."),
         kind="photo",
         skills=("photo",),

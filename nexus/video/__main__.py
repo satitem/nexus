@@ -35,6 +35,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--gif", action="store_true", help="MP4'e ek olarak GIF de üret")
     ap.add_argument("--mp4", action="store_true", help=argparse.SUPPRESS)   # eski seçenek: MP4 artık varsayılan
     ap.add_argument("--kareler", action="store_true", help="her kareyi PNG olarak da kaydet")
+    ap.add_argument("--kucuk", action="store_true", help="4K'ya büyütme (MP4 ve afiş çizim boyutunda kalır)")
     ap.add_argument("--cikti", help="çıktı klasörü (varsayılan: nexus-ciktilar/video)")
     ap.add_argument("--tohum", type=int, help="rastgelelik tohumu (aynı tohum = aynı video)")
     ap.add_argument("--yetenekler", action="store_true", help="anladığı her şeyi listele")
@@ -62,7 +63,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     print("nexus-video: %s" % text)
     res = generate(text, seconds=args.saniye, fps=args.fps, size=args.boyut, formats=formats,
-                   out_stem=out_stem, seed=args.tohum, progress=progress)
+                   out_stem=out_stem, seed=args.tohum, progress=progress, uhd=not args.kucuk)
     print()
     spec = res.spec
     print("Başlık      : %s" % spec.title)
@@ -70,8 +71,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("Anladıklarım: %s" % ", ".join(spec.understood))
     if spec.unknown:
         print("Anlamadıklarım: %s" % ", ".join(spec.unknown))
-    print("Video       : %g sn · %dx%d · %d kare · %d fps · %.1f sn'de üretildi"
-          % (res.seconds, res.width, res.height, res.frames, res.fps, res.elapsed))
+    print("Video       : %g sn · %s · %d kare · %d fps · %.1f sn'de üretildi"
+          % (res.seconds, res.size_text, res.frames, res.fps, res.elapsed))
     for k, p in res.files.items():
         print("  %-6s %s" % (k, p))
     for n in res.notes:

@@ -335,7 +335,7 @@ def _one_shot(model_key: str, flag: Optional[str], skill: Optional[str], text: s
         res = video.generate(text, progress=ui.ProgressLine("video"), **video_opts)
         engine.state["video.last"] = str(res.files.get("mp4") or res.files.get("gif"))
         lines = [f"**nexus-video · {res.spec.title}**", "",
-                 f"`{res.seconds:g} sn · {res.width}×{res.height} · {res.frames} kare · {res.fps} fps · "
+                 f"`{res.seconds:g} sn · {res.size_text} · {res.frames} kare · {res.fps} fps · "
                  f"{res.elapsed:.1f} sn`"]
         lines += [f"- {k}: `{v}`" for k, v in res.files.items()] + [f"_{n}_" for n in res.notes]
         ui.show_reply(Reply("\n".join(lines), source="video"))

@@ -1,4 +1,4 @@
-"""python -m nexus.foto "kedi fotoğrafı" [--adet 4] [--tohum N] [--cikti yol/ad] [--kural]"""
+"""python -m nexus.foto "kedi fotoğrafı" [--adet 4] [--tohum N] [--cikti yol/ad] [--kural] [--kucuk]"""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ def main(argv=None) -> int:
     ap.add_argument("--tohum", type=int, help="rastgelelik tohumu")
     ap.add_argument("--cikti", help="uzantısız çıktı yolu")
     ap.add_argument("--kural", action="store_true", help="sinir ağını kullanma (kurallı sahne çizimi)")
+    ap.add_argument("--kucuk", action="store_true", help="4K'ya büyütme (eski küçük boyut: 256 / 640×360)")
     a = ap.parse_args(argv)
     from . import generate
 
@@ -22,7 +23,7 @@ def main(argv=None) -> int:
         print("\r  piksel %d/%d" % (i, n), end="", file=sys.stderr, flush=True)
 
     res = generate(" ".join(a.istem), n=a.adet, seed=a.tohum, out_stem=Path(a.cikti) if a.cikti else None,
-                   use_net=not a.kural, progress=prog)
+                   use_net=not a.kural, progress=prog, uhd=not a.kucuk)
     print(file=sys.stderr)
     print("%s · %d fotoğraf · %d×%d · %s · %.1f sn"
           % (res.subject or "sahne", res.count, res.width, res.height,

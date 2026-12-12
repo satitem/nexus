@@ -12,7 +12,7 @@ import struct
 import subprocess
 import zlib
 from pathlib import Path
-from typing import Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 
 def png_bytes(w: int, h: int, rgb: bytes, level: int = 6) -> bytes:
@@ -31,6 +31,45 @@ def png_bytes(w: int, h: int, rgb: bytes, level: int = 6) -> bytes:
 def write_png(path, w: int, h: int, rgb: bytes) -> Path:
     p = Path(path)
     p.write_bytes(png_bytes(w, h, rgb))
+    return p
+
+
+def write_png_array(path, img, level: int = 6, strip: int = 128) -> Path:
+    """numpy [h, w, 3] uint8 -> PNG; Paeth filtresi (büyük, pürüzsüz fotoğraflarda çok daha küçük dosya).
+
+    Satır şeritleriyle sıkıştırır: 4K bir fotoğrafta ek bellek birkaç MB'tır."""
+    import numpy as np
+    a = np.ascontiguousarray(img, dtype=np.uint8)
+    h, w = a.shape[:2]
+    n3 = w * 3
+    flat = a.reshape(h, n3)
+    comp = zlib.compressobj(level)
+    body = bytearray()
+    prev = np.zeros(n3, np.int16)
+    for r0 in range(0, h, strip):
+        x = flat[r0:r0 + strip].astype(np.int16)
+        up = np.vstack([prev[None, :], x[:-1]])
+        left = np.zeros_like(x)
+        left[:, 3:] = x[:, :-3]
+        ul = np.zeros_like(x)
+        ul[:, 3:] = up[:, :-3]
+        p = left + up - ul
+        pa, pb, pc = np.abs(p - left), np.abs(p - up), np.abs(p - ul)
+        pred = np.where((pa <= pb) & (pa <= pc), left, np.where(pb <= pc, up, ul))
+        rows = np.empty((x.shape[0], n3 + 1), np.uint8)
+        rows[:, 0] = 4
+        rows[:, 1:] = (x - pred) & 0xFF
+        body += comp.compress(rows.tobytes())
+        prev = x[-1]
+    body += comp.flush()
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+    p = Path(path)
+    p.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                  + chunk(b"IDAT", bytes(body)) + chunk(b"IEND", b""))
     return p
 
 
@@ -112,13 +151,21 @@ def ffmpeg_path() -> Optional[str]:
 class Mp4Writer:
     """rgb24 kareleri ffmpeg'e borular; hata olursa yarım dosyayı siler."""
 
-    def __init__(self, path: Path, w: int, h: int, fps: int, ffmpeg: str) -> None:
+    def __init__(self, path: Path, w: int, h: int, fps: int, ffmpeg: str,
+                 out_size: Optional[Tuple[int, int]] = None) -> None:
+        """out_size verilirse ffmpeg kareleri Lanczos ile o boyuta büyütüp hafifçe keskinleştirir (4K)."""
         self.path = Path(path)
         self.error: Optional[str] = None
         self.frames = 0
-        cmd = [ffmpeg, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-               "-s", "%dx%d" % (w, h), "-r", str(fps), "-i", "-", "-c:v", "libx264",
-               "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-crf", "20", str(self.path)]
+        self.out_size = out_size if out_size and tuple(out_size) != (w, h) else None
+        vf: List[str] = []
+        if self.out_size:
+            vf = ["-vf", "scale=%d:%d:flags=lanczos,unsharp=5:5:0.5:5:5:0.0" % self.out_size,
+                  "-preset", "veryfast"]
+        cmd = ([ffmpeg, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                "-s", "%dx%d" % (w, h), "-r", str(fps), "-i", "-"] + vf
+               + ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-crf", "20",
+                  str(self.path)])
         flags = 0
         if os.name == "nt":
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -140,7 +187,9 @@ class Mp4Writer:
         except (OSError, ValueError) as e:
             self.error = "ffmpeg kareleri kabul etmedi: %s" % e
 
-    def close(self, timeout: float = 60.0) -> Optional[Path]:
+    def close(self, timeout: Optional[float] = None) -> Optional[Path]:
+        if timeout is None:
+            timeout = 600.0 if self.out_size else 60.0
         if self.proc is None:
             return None
         err = b""

@@ -163,13 +163,21 @@ class GenerateTest(TempOut):
     def test_mp4_with_ffmpeg(self) -> None:
         if not video.ffmpeg_path() or not shutil.which("ffprobe"):
             self.skipTest("ffmpeg/ffprobe yok")
-        res = video.generate("deniz", formats=("mp4",), **SMALL)
+        def probe(mp4):
+            return subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
+                                   "-show_entries", "stream=width,height,nb_read_frames", "-of", "csv=p=0",
+                                   str(mp4)], capture_output=True, text=True, timeout=120).stdout.strip()
+        res = video.generate("deniz", formats=("mp4",), uhd=False, **SMALL)
         mp4 = res.files.get("mp4")
         self.assertIsNotNone(mp4, res.notes)
-        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
-                              "-show_entries", "stream=width,height,nb_read_frames", "-of", "csv=p=0",
-                              str(mp4)], capture_output=True, text=True, timeout=60).stdout.strip()
-        self.assertEqual(out.split(",")[:2], ["96", "54"])
+        self.assertEqual(probe(mp4).split(",")[:2], ["96", "54"])
+        big = video.generate("deniz", formats=("mp4", "png"), out_stem=Path(self.tmp) / "uhd", **SMALL)
+        self.assertIsNotNone(big.files.get("mp4"), big.notes)
+        self.assertEqual(probe(big.files["mp4"]).split(","), ["3840", "2160", str(big.frames)])
+        self.assertEqual((big.out_width, big.out_height), (3840, 2160))
+        from nexus.video.encode import read_png
+        self.assertEqual(read_png(big.files["png"].read_bytes())[:2], (3840, 2160))
+        self.assertIn("4K", big.size_text)
 
     def _env(self, value):
         old = os.environ.get("NEXUS_FFMPEG")

@@ -288,8 +288,8 @@ def _default_stem(title: str) -> Path:
     return unique_stem("foto", title or "nexus-foto", (".png",))
 
 
-def _procedural(text: str, stem: Path, seed: Optional[int]) -> Tuple[Path, int, int, List[str]]:
-    """nexus-video'nun sahne motoruyla tek kare (sinir ağı değil)."""
+def _procedural(text: str, stem: Path, seed: Optional[int], uhd: bool = True) -> Tuple[Path, int, int, List[str]]:
+    """nexus-video'nun sahne motoruyla tek kare (sinir ağı değil); uhd ise 4K'ya büyütülür."""
     from .. import video as VID
     from ..video.compose import Timeline
     from ..video.encode import write_png
@@ -298,14 +298,24 @@ def _procedural(text: str, stem: Path, seed: Optional[int]) -> Tuple[Path, int, 
     VID._apply_options(spec, 1.0, 4, (spec.width * 2, spec.height * 2), seed)
     tl = Timeline(spec, notes)
     rgb = tl.frame(tl.n // 2)
+    notes = [n for n in notes if "başlık kartı" not in n]
+    if uhd:
+        import numpy as np
+        from ..video.encode import write_png_array
+        from .buyut import to_4k
+        big = to_4k(np.frombuffer(bytes(rgb), np.uint8).reshape(spec.height, spec.width, 3))
+        path = write_png_array(Path(str(stem) + ".png"), big)
+        return path, big.shape[1], big.shape[0], notes
     path = write_png(Path(str(stem) + ".png"), spec.width, spec.height, rgb)
-    return path, spec.width, spec.height, [n for n in notes if "başlık kartı" not in n]
+    return path, spec.width, spec.height, notes
 
 
 def generate(text: str, *, n: Optional[int] = None, seed: Optional[int] = None,
              out_stem: Optional[Path] = None, use_net: bool = True,
-             progress: Optional[Callable[[int, int], None]] = None) -> FotoResult:
-    """İstemden fotoğraf üretir: ağ konuyu biliyorsa n fotoğraf (ızgara + tek tek), yoksa kurallı sahne."""
+             progress: Optional[Callable[[int, int], None]] = None, uhd: bool = True) -> FotoResult:
+    """İstemden fotoğraf üretir: ağ konuyu biliyorsa n fotoğraf (ızgara + tek tek), yoksa kurallı sahne.
+
+    uhd (varsayılan): her fotoğraf 4K'ya (uzun kenar 3840) büyütülür; ızgara hızlı bakış için küçük kalır."""
     t0 = time.perf_counter()
     subject = find_subject(text)
     count = max(1, min(MAX_IMAGES, int(n))) if n else _count(text)
@@ -324,20 +334,31 @@ def generate(text: str, *, n: Optional[int] = None, seed: Optional[int] = None,
     if net is not None and subject in known:
         from ..video.encode import write_png
         imgs = sample_images(net, subject, count, seed, progress=progress)
-        big = [upscale(im) for im in imgs]
         files: Dict[str, Path] = {}
-        g = grid(big) if count > 1 else big[0]
-        files["png"] = write_png(Path(str(stem) + ".png"), g.shape[1], g.shape[0], g.tobytes())
-        for i, im in enumerate(big, 1):
-            if count > 1:
-                files["png%d" % i] = write_png(Path("%s-%d.png" % (stem, i)), im.shape[1], im.shape[0], im.tobytes())
-        return FotoResult(files, subject, True, count, big[0].shape[1], big[0].shape[0],
+        if count > 1:                                   # hızlı bakış ızgarası (256 piksellik kareler)
+            g = grid([upscale(im) for im in imgs])
+            files["png"] = write_png(Path(str(stem) + ".png"), g.shape[1], g.shape[0], g.tobytes())
+        width = height = 0
+        for i, im in enumerate(imgs, 1):
+            if uhd:
+                from ..video.encode import write_png_array
+                from .buyut import to_4k
+                one = to_4k(im)
+                path = write_png_array(Path("%s-%d.png" % (stem, i) if count > 1 else str(stem) + ".png"), one)
+            else:
+                one = upscale(im)
+                path = write_png(Path("%s-%d.png" % (stem, i) if count > 1 else str(stem) + ".png"),
+                                 one.shape[1], one.shape[0], one.tobytes())
+            files["png%d" % i if count > 1 else "png"] = path
+            height, width = one.shape[:2]
+            del one
+        return FotoResult(files, subject, True, count, width, height,
                           round(time.perf_counter() - t0, 2), notes)
     if net is not None and subject is None:
         notes.append("nexus-foto ağı istemde bildiği bir konu bulamadı; sahne kurallarla çizildi.")
     elif net is not None:
         notes.append("nexus-foto ağı \"%s\" konusunu bilmiyor; sahne kurallarla çizildi." % subject)
-    path, w, h, more = _procedural(text, stem, seed)
+    path, w, h, more = _procedural(text, stem, seed, uhd)
     return FotoResult({"png": path}, subject, False, 1, w, h, round(time.perf_counter() - t0, 2), notes + more)
 
 
@@ -373,13 +394,15 @@ def capabilities() -> str:
         "**nexus-foto** — Türkçe istemden fotoğraf üretir (sıfırdan eğitilmiş küçük sinir ağı).",
         "",
         "- **Nasıl:** ~10,8 M parametreli ağ, etiketten sonra 32×32 pikseli tek tek palet rengi seçerek "
-        "üretir; nexus bunu 256×256'ya büyütür. Varsayılan 4 aday, \"9 fotoğraf\" gibi sayı verilebilir.",
+        "üretir; nexus her fotoğrafı 4K'ya (3840×3840) büyütür. Varsayılan 4 aday, \"9 fotoğraf\" gibi sayı "
+        "verilebilir.",
         "- **Bildiği %d konu (CIFAR-10 + CIFAR-100):** %s" % (len(labels), ", ".join(labels)),
         "- **Bilmediği konu ya da ağ yoksa:** sahne nexus-video'nun kurallı çizim motoruyla tek kare "
         "olarak çizilir (gün batımı, deniz, şehir, yağmur, roket...; bu durumda sinir ağı kullanılmaz).",
         "",
-        "_Dürüst not: 32×32 piksellik küçük fotoğraflardır, büyütülünce bulanık görünür; ağ yalnızca "
-        "bu konuları öğrendi ve renk/sayı gibi ayrıntıları anlamaz._",
+        "_Dürüst not: ağ 32×32 piksel üretir; 4K büyütme (Lanczos + keskinleştirme, sinir ağı değil) "
+        "pürüzsüz ve büyük yapar ama yeni ayrıntı eklemez. Ağ yalnızca bu konuları öğrendi; renk/sayı gibi "
+        "ayrıntıları anlamaz._",
         "",
         "**Örnekler:** \"kedi fotoğrafı yap\" · \"bir gül resmi çiz\" · \"9 tane at fotoğrafı\" · "
         "\"gün batımında deniz fotoğrafı\"",
@@ -406,23 +429,24 @@ def handle(text: str, state: Optional[dict] = None) -> Optional[Reply]:
     title = res.subject or "sahne"
     lines = ["**nexus-foto · %s**" % title, ""]
     if res.neural:
-        lines.append("`%d fotoğraf · %d×%d piksel üretildi, %d×%d'ye büyütüldü · %.1f sn`"
+        lines.append("`%d fotoğraf · %d×%d piksel üretildi, %d×%d boyutuna büyütüldü · %.1f sn`"
                      % (res.count, SIDE, SIDE, res.width, res.height, res.elapsed))
     else:
         lines.append("`kurallı sahne · %d×%d · %.1f sn`" % (res.width, res.height, res.elapsed))
     lines += ["", "**Dosyalar**"]
     main = res.files.get("png")
     if main:
-        lines.append("- %s: `%s`" % ("Izgara (PNG)" if res.count > 1 else "Fotoğraf (PNG)", main))
+        lines.append("- %s: `%s`" % ("Izgara (küçük önizleme)" if res.count > 1 else "Fotoğraf (PNG)", main))
     extra = [k for k in res.files if k != "png"]
     if extra:
-        lines.append("- Tek tek: %s" % ", ".join("`%s`" % res.files[k].name for k in extra))
+        lines.append("- Tek tek (%d×%d): %s" % (res.width, res.height, ", ".join("`%s`" % res.files[k].name for k in extra)))
     for n in res.notes:
         lines.append("_%s_" % n)
     if res.neural:
         from .. import neural as NN
         lines += ["", "_%s_" % NN.footer("nexus-foto"),
-                  "_32×32 piksellik fotoğraflar büyütüldüğü için bulanıktır; ağ renk ve ayrıntı istemini anlamaz._"]
+                  "_32×32 piksellik fotoğraflar 4K'ya büyütüldü; büyütme yeni ayrıntı eklemediği için yumuşak "
+                  "görünür. Ağ renk ve ayrıntı istemini anlamaz._"]
     else:
         lines += ["", "_Bu görüntü sinir ağıyla değil, nexus-video'nun kurallı sahne motoruyla çizildi._"]
     lines.append("Açmak için: `/ac`")

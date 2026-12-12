@@ -33,7 +33,7 @@ COMMANDS = {
     "/video": "Metinden video üretir: /video gün batımında tekne (MP4; \"gif\" yazarsan GIF de)",
     "/3d": "Metinden 3B model üretir: /3d bir masa ve dört sandalye (OBJ, STL, glTF, HTML)",
     "/muzik": "Makam ve usulle şarkı besteler: /muzik hicaz aksak hüzünlü (MP3/WAV, MIDI, güfte)",
-    "/foto": "Fotoğraf üretir (kendi sinir ağı, 32×32 → 256×256 PNG): /foto kedi (/resim)",
+    "/foto": "Fotoğraf üretir (kendi sinir ağı, 32×32 → 4K PNG): /foto kedi (/resim)",
     "/sayfa": "Tek dosyalık web sayfası üretir: /sayfa portföy sitesi (/page)",
     "/ac": "Son üretilen dosyayı açar (sayfa, 3B görüntüleyici, video, şarkı, fotoğraf) (/open)",
     "/web": "Webde arar: /web <sorgu> · otomatik web katmanı: /web on | off · bağlantı: /web test",
