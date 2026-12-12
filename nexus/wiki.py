@@ -24,7 +24,14 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from .artifacts import Reply
-from .textutil import fold, tr_lower
+from .textutil import tr_lower
+
+_FOLD_TABLE = str.maketrans("çğıöşüâîûÇĞİÖŞÜÂÎÛI", "cgiosuaiuCGIOSUAIUI")
+
+
+def fold(s: str) -> str:
+    """tools/build_wiki.py ile aynı katlama: küçük harf + ASCII, noktalama korunur."""
+    return (s or "").replace("İ", "i").replace("I", "ı").lower().translate(_FOLD_TABLE)
 
 _LOCAL = threading.local()
 _PATH: Optional[str] = None
@@ -178,7 +185,7 @@ def find(topic: str, limit: int = 3) -> List[WikiHit]:
                 q = " ".join('"%s"' % w for w in terms)
                 for rid, score in con.execute(
                         "SELECT rowid, bm25(fts) FROM fts WHERE fts MATCH ? ORDER BY bm25(fts) LIMIT ?",
-                        (q, limit * 4)):
+                        (q, limit * 12)):
                     if rid in seen:
                         continue
                     title, text = _body(con, rid)
@@ -187,9 +194,12 @@ def find(topic: str, limit: int = 3) -> List[WikiHit]:
                     title_hit = all(re.search(r"(?<![a-z0-9])%s" % re.escape(w), tt) for w in terms)
                     if not title_hit:
                         continue                 # yanlış madde göstermektense sus (web yedeği var)
-                    hits.append(WikiHit(title, _summary(text), -score + (20 if title_hit else 0), False))
+                    # başlığı konuyla başlayan ve kısa olan madde öne ("Galatasaray (futbol takımı)"
+                    # > "Galatasaray (futbol takımı) 1995-96 sezonu")
+                    bonus = 20 + (15 if tt.startswith(tf) else 0) - len(tt) / 8.0
+                    hits.append(WikiHit(title, _summary(text), -score + bonus, False))
                     seen.add(rid)
-                    if len(hits) >= limit:
+                    if len(hits) >= limit * 3:
                         break
     except sqlite3.Error:
         return hits
