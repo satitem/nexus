@@ -1,0 +1,42 @@
+"""Model listesi: 6 model, arama, alanlar."""
+
+from __future__ import annotations
+
+import unittest
+
+from nexus import models as M
+
+
+class ModelsTest(unittest.TestCase):
+    def test_six_models(self) -> None:
+        self.assertEqual(M.all_keys(), ["nexus-mini", "nexus-core", "nexus-code", "nexus-deep",
+                                        "nexus-video", "nexus-3d"])
+        self.assertEqual(M.default_model().key, "nexus-core")
+        self.assertEqual([m.key for m in M.chat_models()], M.all_keys()[:4])
+
+    def test_lookup(self) -> None:
+        for q, key in (("1", "nexus-mini"), ("5", "nexus-video"), ("6", "nexus-3d"), ("3d", "nexus-3d"),
+                       ("3b", "nexus-3d"), ("video", "nexus-video"), ("core", "nexus-core"),
+                       ("NEXUS-CODE", "nexus-code"), ("kod", "nexus-code")):
+            with self.subTest(q=q):
+                self.assertEqual(M.get_model(q).key, key)
+        self.assertIsNone(M.get_model("7"))
+        self.assertIsNone(M.get_model(""))
+        self.assertIsNone(M.get_model("gpt"))
+
+    def test_fields(self) -> None:
+        for m in M.MODELS:
+            with self.subTest(m=m.key):
+                self.assertIn(m.kind, ("chat", "video", "3d"))
+                self.assertTrue(m.description and m.tagline and m.examples)
+                self.assertGreater(m.ram_mb, 0)
+                self.assertIn(m.name, M.ram_note(m))
+        self.assertEqual(M.get_model("video").forced_skill, "video")
+        self.assertEqual(M.get_model("3d").forced_skill, "three_d")
+        self.assertIsNone(M.get_model("core").forced_skill)
+        self.assertTrue(M.get_model("code").web_fallback)
+        self.assertFalse(M.get_model("core").web_fallback)
+
+
+if __name__ == "__main__":
+    unittest.main()

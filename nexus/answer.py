@@ -17,6 +17,7 @@ from typing import Dict, List, Optional, Tuple
 
 from . import facts as FA
 from . import morphology as MO
+from .artifacts import Reply
 from .models import NexusModel, default_model
 
 # ---------------------------------------------------------------- yardımcılar
@@ -64,25 +65,34 @@ class Entry:
     topic: str
     keys: Tuple[str, ...]
     body: str
+    title: str = ""          # görünen başlık (boşsa topic büyük harfle)
+
+    @property
+    def heading(self) -> str:
+        return self.title or self.topic.capitalize()
 
 
 KB: List[Entry] = [
     # --- kimlik / davranış
     Entry("kimlik", ("sen kimsin", "adin ne", "nexus nedir", "kendini tanit", "who are you"),
-          "Ben nexus'um: terminalde çalışan, tamamen yerel bir yapay zekâ asistanıyım. "
-          "Bulut yok, API anahtarı yok, internet gerekmez. Türkçe kelimeleri kök ve eklerine "
-          "ayırır (evlendirecekler -> ev + len + dir + ecek + ler), gömülü bilgi tabanından "
-          "cevap çıkarır ve kod sorularında dil başvuru kartlarını kullanırım."),
+          "Ben nexus'um: terminalde ve tarayıcıda çalışan, kendi kural tabanlı motoruyla "
+          "tamamen yerel bir yapay zekâ asistanıyım. Bulut modeli yok, API anahtarı yok; "
+          "internet yalnızca sen web araması istersen (ya da nexus-code/nexus-deep'te yerel "
+          "cevap yoksa) kullanılır. 35 programlama dilinde çalışan kod üretirim, Türkçe "
+          "kelimeleri kök ve eklerine ayırırım (evlendirecekler -> ev + len + dir + ecek + ler), "
+          "web sayfası, 3B model (nexus-3d) ve video (nexus-video) dosyaları oluştururum."),
     Entry("yetenek", ("ne yapabilirsin", "ozelliklerin", "neler yaparsin", "komutlar"),
-          "Yapabildiklerim: morfem analizi (/morph), geniş Türkçe + İngilizce sözlük, "
-          "gömülü programlama dili kartları (Python, C, C++, C#, Java, Kotlin, JS, TS, Go, "
-          "Rust, PHP, SQL, Bash, PowerShell, cmd), aritmetik hesap, tarih/saat, kelime sayımı "
-          "ve bilgi tabanı araması. Model bağlıysa üstüne n-gram üretimi eklenir."),
+          "Yapabildiklerim: 35 dilde kod (görev örnekleri, döngü üretici, sözdizimi, dil "
+          "karşılaştırma, bu bilgisayarda `/calistir` ile çalıştırma), geliştirici araçları "
+          "(base64, hash, regex, birim çevirme, alt ağ, cron...), 400'ü aşkın bilgi kartı, "
+          "60.000 kelimelik sözlük, morfem analizi (/morph), aritmetik, web araması ve sayfa "
+          "özetleme (/web), tek dosyalık web sayfaları (/sayfa), 3B modeller (/3d: OBJ, STL, "
+          "glTF) ve videolar (/video: GIF, MP4). `/help` tüm komutları gösterir."),
     Entry("sinir", ("sinirlarin", "ne bilmiyorsun", "limitlerin", "ne kadar zekisin"),
-          "Dürüst cevap: ben bir Transformer değilim. Üretim katmanım n-gram + geri getirme "
-          "(retrieval) tabanlı, yani cümleleri sıfırdan 'düşünerek' kurmuyorum; bilgi tabanımdan "
-          "ve sözlüğümden derliyorum. Uydurmamak için bilmediğim yerde bunu söyleyip en yakın "
-          "yöntemi veririm."),
+          "Dürüst cevap: ben bir Transformer ya da sinir ağı değilim. Cevaplarımı kurallar, "
+          "bilgi kartları, sözlük ve şablonlardan derliyorum; cümleleri sıfırdan 'düşünerek' "
+          "kurmuyorum. nexus-video ve nexus-3d de prosedüreldir: tanıdıkları şeyleri kurallarla "
+          "çizerler. Uydurmamak için bilmediğim yerde bunu söyleyip en yakın yöntemi veririm."),
     # --- dilbilgisi
     Entry("unlu uyumu", ("unlu uyumu", "sesli uyumu", "vowel harmony"),
           "Türkçe'de ekler kökün son ünlüsüne uyar. Büyük ünlü uyumu: a, ı -> ı; e, i -> i; "
@@ -321,27 +331,60 @@ KB: List[Entry] = [
           "güvenli nokta, aile buluşma yeri. Sarsıntıda çök-kapan-tutun; asansör ve merdiven "
           "kullanma."),
     Entry("kelime sayisi", ("kac kelime", "sozluk boyutu", "kac kok"),
-          "Sözlüğümde binlerce Türkçe kök var (isim, sıfat, fiil) + İngilizce kök listesi. "
-          "Bunlara ek olarak yapım/çekim ekleri ve gömülü bilgi tabanı kartları var. "
-          "`/morph <kelime>` ile istediğin kelimeyi çözümlerim."),
+          "60.000 kelimelik bir sözlüğüm var (Türkçe, İngilizce ve programlama terimleri); "
+          "yazım önerisi, tamamlama ve anagram için kullanırım. Morfoloji için ayrıca binlerce "
+          "Türkçe kök (isim, sıfat, fiil) + İngilizce kök listesi ve yapım/çekim ekleri var. "
+          "`/morph <kelime>` ile istediğin kelimeyi çözümlerim, `/sozluk <kelime>` ile sözlüğe bakarım."),
 ]
 
 # ---------------------------------------------------------------- arama
+
+_KB_EXTENDED = False
+_BODY_TOKENS: Dict[int, frozenset] = {}
+
+
+def _ensure_kb() -> None:
+    """nexus.kb kartlarını (programlama, web, sistem, oyun/3B/YZ, hata sözlüğü) ilk aramada ekler."""
+    global _KB_EXTENDED
+    if _KB_EXTENDED:
+        return
+    _KB_EXTENDED = True
+    try:
+        from . import kb as _kb
+        seen = {e.topic for e in KB}
+        for topic, title, keys, body in _kb.all_cards():
+            if topic not in seen:
+                seen.add(topic)
+                KB.append(Entry(topic, tuple(keys), body, title))
+    except Exception:   # kart paketi bozuksa klasik kartlarla devam
+        pass
+
+
+def kb_size() -> int:
+    _ensure_kb()
+    return len(KB)
+
 
 def _entry_score(q_tokens: List[str], e: Entry) -> float:
     q = " " + " ".join(q_tokens) + " "
     score = 0.0
     for k in e.keys:
-        # kelime sınırı şart: "sinir" kaydı "sınırların" sorusuna eşleşmesin
-        if re.search(r"(?<![a-z0-9])" + re.escape(k) + r"(?![a-z0-9])", q):
+        # kelime sınırı şart: "sinir" kaydı "sınırların" sorusuna eşleşmesin. q boşlukla
+        # ayrılmış belirteçlerden oluştuğu için " anahtar " araması aynı sonucu verir ve
+        # 400+ kartta düzenli ifade derlemekten çok daha hızlıdır.
+        if " " + k + " " in q:
             score += 3.0 + len(k.split()) * 1.5
-    body_tokens = set(tokens(e.body)) | set(tokens(e.topic))
+    body_tokens = _BODY_TOKENS.get(id(e))
+    if body_tokens is None:
+        body_tokens = frozenset(tokens(e.body)) | frozenset(tokens(e.topic)) | frozenset(tokens(e.title))
+        _BODY_TOKENS[id(e)] = body_tokens
     overlap = len(body_tokens & set(q_tokens))
     score += overlap * 0.6
     return score
 
 
 def search(query: str, limit: int = 2) -> List[Tuple[float, Entry]]:
+    _ensure_kb()
     qt = tokens(query)
     if not qt:
         return []
@@ -479,7 +522,7 @@ def _fallback(text: str, use_kb: bool = True, use_morph: bool = True,
         out.append("**Elimdeki en yakın kayıtlar**")
         for _, e in related:
             first = e.body.split(". ")[0].strip()
-            out.append(f"  • *{e.topic}*: {first}.")
+            out.append(f"  • *{e.heading}*: {first}.")
     out.append(f"\nDaha net cevap için şunu belirt: **{main}** ile ne yapmak istiyorsun "
                f"(tanım mı, örnek mi, kod mu, karşılaştırma mı)?")
     return "\n".join(out)
@@ -490,22 +533,90 @@ def _fallback(text: str, use_kb: bool = True, use_morph: bool = True,
 class AnswerEngine:
     """Dış modele bağlı olmayan, her girdiye cevap veren motor."""
 
-    def __init__(self, profile: Optional[NexusModel] = None) -> None:
+    def __init__(self, profile: Optional[NexusModel] = None, state: Optional[dict] = None) -> None:
         self.profile: NexusModel = profile or default_model()
         self.history: List[Tuple[str, str]] = []
+        # Sohbet boyunca becerilerin paylaştığı durum (son kod, web açık/kapalı, son dosya ...)
+        self.state: dict = state if isinstance(state, dict) else {}
+        self.state["video.force"] = self.profile.kind == "video"
+        self.state["3d.force"] = self.profile.kind == "3d"
+        self.last_reply: Optional[Reply] = None
+        self._source = "engine"
+        self._extra: Optional[Reply] = None
 
     def _search_kb(self, query: str, limit: int) -> List[Tuple[float, Entry]]:
         if not self.profile.use_kb or limit <= 0:
             return []
         return search_with_profile(query, limit=limit, code_bias=self.profile.code_bias)
 
-    def answer(self, text: str) -> str:
+    def answer_ex(self, text: str) -> Reply:
+        """Mesaja Reply (metin + üretilen dosyalar + kaynak) ile cevap verir."""
         t = (text or "").strip()
         if not t:
-            return "Boş mesaj geldi. Bir soru, bir kelime ya da bir aritmetik ifade yaz; cevaplarım."
-        reply = self._route(t)
-        self.history.append((t, reply))
+            return Reply("Boş mesaj geldi. Bir soru, bir kelime ya da bir aritmetik ifade yaz; "
+                         "cevaplarım.", source="engine")
+        reply: Optional[Reply] = None
+        try:
+            from . import skills
+            reply = skills.dispatch(t, self.state, self.profile)
+        except Exception:   # dağıtıcı hatası klasik motoru engellemesin
+            reply = None
+        if reply is None:
+            self._source = "engine"
+            self._extra = None
+            text_out = self._route(t)
+            arts = list(self._extra.artifacts) if self._extra is not None else []
+            reply = Reply(text_out, artifacts=arts, source=self._source)
+        self.history.append((t, reply.text))
+        del self.history[:-200]
+        self.last_reply = reply
         return reply
+
+    def answer(self, text: str) -> str:
+        """Geriye uyumlu: yalnızca metin."""
+        return self.answer_ex(text).text
+
+    def _format_hits(self, hits: List[Tuple[float, Entry]]) -> str:
+        self._source = "kb"
+        best_score, best = hits[0]
+        body = f"**{best.heading}**\n{best.body}"
+        if len(hits) > 1 and hits[1][0] >= best_score * 0.7:
+            body += f"\n\n**İlgili** — *{hits[1][1].heading}*: {hits[1][1].body}"
+        return body
+
+    def _rescue(self, t: str) -> Optional[str]:
+        """Düşük güvenli çıkıştan önce: yazım düzeltmesiyle yeniden dene, sonra (açıksa) web."""
+        try:
+            from . import vocab60k
+            fixed, changes = vocab60k.correct_query(t)
+        except Exception:
+            fixed, changes = t, []
+        if changes and fixed.strip() and fixed != t:
+            note = "_Bunu mu demek istediniz: **%s**?_\n\n" % fixed
+            r: Optional[Reply] = None
+            try:
+                from . import skills
+                r = skills.dispatch(fixed, self.state, self.profile)
+            except Exception:
+                r = None
+            if r is not None:
+                self._source = r.source or "engine"
+                self._extra = r
+                return note + r.text
+            hits = self._search_kb(fixed, limit=max(1, self.profile.search_depth))
+            if hits:
+                self._source = "kb"
+                return note + f"**{hits[0][1].heading}**\n{hits[0][1].body}"
+        if self.profile.web_fallback:
+            try:
+                from . import webaccess
+                r = webaccess.fallback(t, self.state)
+            except Exception:
+                r = None
+            if r is not None:
+                self._source = "web"
+                return r.text
+        return None
 
     def _route(self, t: str) -> str:
         n = fold(t)
@@ -515,15 +626,23 @@ class AnswerEngine:
             if m:
                 return f"**Sonuç**\n{m}"
 
+        if self.profile.use_kb:
+            # Çok güçlü, özel bir kart eşleşmesi (ör. "dijkstra algoritması") genel olgu
+            # kaydından ("algoritma") önce gelir.
+            early = self._search_kb(t, limit=max(1, self.profile.search_depth))
+            if early and early[0][0] >= 9.0:
+                return self._format_hits(early)
+
         if self.profile.use_facts:
             f = FA.lookup(t)
             if f:
                 return f
 
         if re.fullmatch(r"(merhaba|selam|selamlar|hey|hi|hello|gunaydin|iyi aksamlar|iyi geceler)[\s!.]*", n):
-            return ("Merhaba! Ben nexus, tamamen yerel çalışıyorum. Bir kelimeyi köklerine "
-                    "ayırabilirim (`/morph evlendirecekler`), kod sorabilirsin ya da bir "
-                    "aritmetik ifade yazabilirsin. Ne yapalım?")
+            return ("Merhaba! Ben nexus, tamamen yerel çalışıyorum. 35 dilde kod yazabilirim "
+                    "(\"python'da fibonacci yaz\"), web sayfası, 3B model ve video üretebilirim "
+                    "(\"3d kırmızı küp yap\", \"gün batımı videosu yap\"), kelimeleri köklerine "
+                    "ayırabilirim (`/morph evlendirecekler`). Tüm komutlar: `/help`. Ne yapalım?")
         if n in ("tesekkurler", "tesekkur ederim", "sagol", "eyvallah", "thanks", "thank you"):
             return "Rica ederim. Başka bir kelime, kod ya da soru varsa buradayım."
         if n in ("gorusuruz", "hosca kal", "bye", "exit", "cikis"):
@@ -546,6 +665,9 @@ class AnswerEngine:
                     "devamı kendiliğinden gelir. İstersen birlikte en küçük adımı bulalım: "
                     "bugün seni en çok ne zorluyor?")
 
+        if n in ("yardim", "help", "yardim et", "komutlar", "yardim lutfen"):
+            e = next(x for x in KB if x.topic == "yetenek")
+            return e.body + "\n\nTerminalde tüm komutlar için `/help` yaz."
         for key, topic in (("kimsin", "kimlik"), ("adin ne", "kimlik"), ("sen nesin", "kimlik"),
                            ("nexus nedir", "kimlik"), ("kendini tanit", "kimlik"),
                            ("ne yapabilirsin", "yetenek"), ("ozelliklerin", "yetenek"),
@@ -560,12 +682,14 @@ class AnswerEngine:
 
         if any(k in n for k in ("sinirlarin", "sinirin ne", "ne yapamazsin",
                                 "zayif yonlerin", "eksiklerin", "ne bilmiyorsun")):
-            return ("Sınırlarımı açıkça söyleyeyim: dış model kullanmam, yalnızca kendi "
-                    "motorum çalışır; o da **bilgi tabanı kartları + morfoloji + aritmetik** "
-                    "kadar bilir. Kartta olmayan bir konuda uydurmam, çerçeve verip senden "
-                    "netleştirme isterim. İnternete çıkmam, dosya okuyup yazmam, görüntü/ses "
-                    "işlemem. Buna karşılık: her metne cevap veririm, Türkçe kelimeyi kök+ek "
-                    "ayırırım, aritmetik ve yüzde hesaplarım, tarih/saat söylerim.\n\n"
+            return ("Sınırlarımı açıkça söyleyeyim: dış model ya da sinir ağı kullanmam, yalnızca "
+                    "kendi kural tabanlı motorum çalışır; o da **bilgi kartları + 35 dil paketi + "
+                    "sözlük + morfoloji + aritmetik** kadar bilir. Kartta olmayan bir konuda "
+                    "uydurmam, çerçeve verip senden netleştirme isterim. İnternete yalnızca sen "
+                    "istersen (`/web`) ya da nexus-code/nexus-deep'te yerel cevap yoksa (web açıkken) "
+                    "çıkarım. Kod, web sayfası, 3B model ve video dosyaları üretirim ama bunlar "
+                    "kurallarla oluşur; fotoğraf gerçekçiliğinde görüntü ve ses üretmem. Ürettiğim "
+                    "kodu yalnızca `/calistir` dersen bu bilgisayarda çalıştırırım.\n\n"
                     f"Şu an yüklü kök sayısı: **{len(MO.ROOTS)}** "
                     f"(+{len(MO.EN_ROOTS)} İngilizce kök).")
 
@@ -602,7 +726,11 @@ class AnswerEngine:
             konu = md.group(1).strip()
             hits = self._search_kb(konu, limit=max(1, self.profile.search_depth))
             if hits:
-                return f"**{konu.capitalize()}**\n{hits[0][1].body}"
+                self._source = "kb"
+                return f"**{hits[0][1].heading}**\n{hits[0][1].body}"
+            rescued = self._rescue(t)
+            if rescued:
+                return rescued
             mb = _morph_block(konu) if self.profile.use_morph else ""
             return (f"**{konu.capitalize()}** için hazır tanım kaydım yok.\n"
                     + (mb + "\n" if mb else "")
@@ -613,17 +741,14 @@ class AnswerEngine:
 
         hits = self._search_kb(t, limit=max(1, self.profile.search_depth))
         if hits:
-            best_score, best = hits[0]
-            body = f"**{best.topic.capitalize()}**\n{best.body}"
-            if len(hits) > 1 and hits[1][0] >= best_score * 0.7:
-                body += f"\n\n**İlgili** — *{hits[1][1].topic}*: {hits[1][1].body}"
-            return body
+            return self._format_hits(hits)
 
         if any(k in n for k in ("kod", "fonksiyon", "sinif", "class", "script", "betik")):
-            intro = ("Kod isteğini aldım. En iyi sonuç için üç şeyi yaz: **dil** (python, c, "
-                     "powershell...), **girdi/çıktı** (ne alıyor, ne döndürüyor) ve **kısıt** "
-                     "(hız, bellek, sürüm). Şu an kendi motorumdayım; bu yüzden dil kartından "
-                     "başlıyorum:\n\n")
+            intro = ("Kod isteğini aldım. 35 dilde hazır görevlerim (fibonacci, asal sayılar, "
+                     "sıralama, sınıf, dosya, hata yakalama...), döngü üreticim ve sözdizimi "
+                     "örneklerim var: \"rust'ta asal sayı bulan program yaz\", \"go'da 1'den 100'e "
+                     "kadar çift sayıları topla\", \"kotlin'de for döngüsü\" gibi yaz. Dil "
+                     "listesi için `/diller`. Şimdilik dil kartından başlıyorum:\n\n")
             seed = self._search_kb("python", 1)
             return intro + (seed[0][1].body if seed else "")
 
@@ -637,6 +762,9 @@ class AnswerEngine:
                     "Bu bir kalıp; asıl metin için bana **ölçü** (hece/uyak), **ton** (hüzünlü, "
                     "umutlu, alaycı) ve **uzunluk** ver, ona göre kurarım.")
 
+        rescued = self._rescue(t)
+        if rescued:
+            return rescued
         return _fallback(
             t,
             use_kb=self.profile.use_kb,
