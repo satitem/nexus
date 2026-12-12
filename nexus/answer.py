@@ -90,10 +90,11 @@ KB: List[Entry] = [
           "özetleme (/web), tek dosyalık web sayfaları (/sayfa), 3B modeller (/3d: OBJ, STL, "
           "glTF) ve videolar (/video: GIF, MP4). `/help` tüm komutları gösterir."),
     Entry("sinir", ("sinirlarin", "ne bilmiyorsun", "limitlerin", "ne kadar zekisin"),
-          "Dürüst cevap: ben bir Transformer ya da sinir ağı değilim. Cevaplarımı kurallar, "
-          "bilgi kartları, sözlük ve şablonlardan derliyorum; cümleleri sıfırdan 'düşünerek' "
-          "kurmuyorum. nexus-video ve nexus-3d de prosedüreldir: tanıdıkları şeyleri kurallarla "
-          "çizerler. Uydurmamak için bilmediğim yerde bunu söyleyip en yakın yöntemi veririm."),
+          "Dürüst cevap: ana motorum bir Transformer ya da büyük dil modeli değil. Cevaplarımı "
+          "kurallar, bilgi kartları, sözlük ve şablonlardan derliyorum. Her modelin isteğe bağlı, "
+          "sıfırdan eğitilmiş küçük bir sinir ağı da var (~10,8 M parametre; `/sinir`): yalnızca "
+          "kurallar cevap bulamayınca taslak verir ve bunu açıkça işaretler. nexus-video ve "
+          "nexus-3d prosedüreldir; ağları yalnızca anlamadıkları kelimeyi sözlüğe eşler."),
     # --- dilbilgisi
     Entry("unlu uyumu", ("unlu uyumu", "sesli uyumu", "vowel harmony"),
           "Türkçe'de ekler kökün son ünlüsüne uyar. Büyük ünlü uyumu: a, ı -> ı; e, i -> i; "
@@ -213,8 +214,9 @@ KB: List[Entry] = [
           "Makine öğrenmesi: veriden parametre öğrenme. Transformer: dikkat (attention) "
           "mekanizmasıyla dizideki her token diğerlerine ağırlıklı bakar; LLM'ler sonraki "
           "tokenı tahmin edecek şekilde eğitilir. Küçük cihazda sığması için nicemleme "
-          "(quantization) ve küçük bağlam penceresi kullanılır. Ben ise n-gram + retrieval "
-          "tabanlıyım, eğitilmiş bir sinir ağı değilim."),
+          "(quantization) ve küçük bağlam penceresi kullanılır. Ben ise ağırlıklı olarak kural + "
+          "retrieval tabanlıyım; her modelin yalnızca yedek olarak çalışan küçük, sıfırdan "
+          "eğitilmiş bir sinir ağı var (`/sinir`)."),
     Entry("ram", ("ram", "bellek kullanimi", "bellek tasarrufu", "ram siniri", "bellek yonetimi"),
           "Bellek yönetimi: veriyi tembel (lazy) yükle, büyük listeleri jeneratörle işle, "
           "gerekli olmayan geçmişi temizle ve büyük sözlükleri diskten parçalı oku. "
@@ -556,6 +558,12 @@ class AnswerEngine:
         if not t:
             return Reply("Boş mesaj geldi. Bir soru, bir kelime ya da bir aritmetik ifade yaz; "
                          "cevaplarım.", source="engine")
+        if t.split(None, 1)[0].lower() in ("/sinir", "/neural"):
+            reply = Reply(self._neural_command(t), source="sinir")
+            self.history.append((t, reply.text))
+            del self.history[:-200]
+            self.last_reply = reply
+            return reply
         reply: Optional[Reply] = None
         note = ""
         routed = t
@@ -588,6 +596,61 @@ class AnswerEngine:
         del self.history[:-200]
         self.last_reply = reply
         return reply
+
+    def _neural_command(self, t: str) -> str:
+        """`/sinir` · `/sinir yaz <metin>` · `/sinir eşle <kelimeler>`."""
+        from . import neural as NN
+        parts = t.split(None, 2)
+        sub = fold(parts[1]) if len(parts) > 1 else ""
+        rest = parts[2].strip() if len(parts) > 2 else ""
+        key = self.profile.key
+        if not sub or sub in ("durum", "status", "liste", "list"):
+            return NN.status()
+        if sub in ("yaz", "devam", "uret", "write"):
+            if not rest:
+                return "Kullanım: `/sinir yaz <metin>` — metnin devamını modelin sinir ağı yazar."
+            out = NN.continue_text(key, rest)
+            if out is None:
+                return (f"**{key}** için yüklü bir dil modeli ağı yok (dil modeli ağları: nexus-mini, "
+                        f"nexus-core, nexus-deep, nexus-code). Durum: `/sinir`")
+            return f"**{key} sinir ağı — devam**\n\n```text\n{out}\n```\n_{NN.footer(key)}_"
+        if sub in ("esle", "eşle", "map"):
+            words = rest.split()
+            rows = NN.explain_words(key, words)
+            if not rows:
+                return (f"**{key}** için yüklü bir kelime ağı yok (kelime ağları: nexus-video, nexus-3d). "
+                        "Örnek: `/model nexus-3d` sonra `/sinir eşle kırmzı kübü`. Durum: `/sinir`")
+            lines = [f"**{key} sinir ağı — kelime eşleme**", ""]
+            for w, lbl, pr in rows:
+                lines.append(f"- `{w}` → **{lbl}** (%{pr * 100:.0f})")
+            return "\n".join(lines) + f"\n\n_{NN.footer(key)}_"
+        return ("Kullanım: `/sinir` (durum) · `/sinir yaz <metin>` (dil modeli ağları) · "
+                "`/sinir eşle <kelimeler>` (nexus-video, nexus-3d ağları)")
+
+    def _neural_define(self, konu: str) -> Optional[str]:
+        """Kayıtsız "X nedir" için modelin dil modeli ağından taslak (ağırlık yoksa None)."""
+        try:
+            from . import neural as NN
+            draft = NN.define(self.profile.key, konu)
+        except Exception:
+            draft = None
+        if not draft:
+            return None
+        self._source = "sinir"
+        return (f"**{NN._tr_cap(konu)}** için kayıtlı tanımım yok. Sinir ağımın taslağı:\n\n> {draft}\n\n"
+                f"_{NN.footer(self.profile.key)}_")
+
+    def _neural_code(self, request: str) -> str:
+        """nexus-code: şablonu olmayan kod isteğine ağdan kod taslağı (yoksa boş)."""
+        try:
+            from . import neural as NN
+            code = NN.code_draft(self.profile.key, request)
+        except Exception:
+            code = None
+        if not code:
+            return ""
+        return (f"\n\n**Sinir ağı taslağı** (doğrulanmadı, çalıştırmadan önce oku):\n```python\n{code}\n```\n"
+                f"_{NN.footer(self.profile.key)}_")
 
     def answer(self, text: str) -> str:
         """Geriye uyumlu: yalnızca metin."""
@@ -722,10 +785,12 @@ class AnswerEngine:
 
         if any(k in n for k in ("sinirlarin", "sinirin ne", "ne yapamazsin",
                                 "zayif yonlerin", "eksiklerin", "ne bilmiyorsun")):
-            return ("Sınırlarımı açıkça söyleyeyim: dış model ya da sinir ağı kullanmam, yalnızca "
-                    "kendi kural tabanlı motorum çalışır; o da **bilgi kartları + 35 dil paketi + "
-                    "sözlük + morfoloji + aritmetik** kadar bilir. Kartta olmayan bir konuda "
-                    "uydurmam, çerçeve verip senden netleştirme isterim. İnternete yalnızca sen "
+            return ("Sınırlarımı açıkça söyleyeyim: dış model kullanmam; asıl işi kendi kural tabanlı "
+                    "motorum yapar ve o da **bilgi kartları + 35 dil paketi + sözlük + morfoloji + "
+                    "aritmetik** kadar bilir. Her modelin sıfırdan eğitilmiş küçük bir sinir ağı "
+                    "olabilir (`/sinir`); yalnızca kurallar cevapsız kalınca, doğruluğu garanti "
+                    "olmadığını yazarak taslak verir. Kartta olmayan bir konuda bilgi uydurmam, "
+                    "çerçeve verip senden netleştirme isterim. İnternete yalnızca sen "
                     "istersen (`/web`) ya da nexus-code/nexus-deep'te yerel cevap yoksa (web açıkken) "
                     "çıkarım. Kod, web sayfası, 3B model ve video dosyaları üretirim ama bunlar "
                     "kurallarla oluşur; fotoğraf gerçekçiliğinde görüntü ve ses üretmem. Ürettiğim "
@@ -771,6 +836,9 @@ class AnswerEngine:
             rescued = self._rescue(t)
             if rescued:
                 return rescued
+            neural = self._neural_define(konu)
+            if neural:
+                return neural
             mb = _morph_block(konu) if self.profile.use_morph else ""
             return (f"**{konu.capitalize()}** için hazır tanım kaydım yok.\n"
                     + (mb + "\n" if mb else "")
@@ -790,7 +858,7 @@ class AnswerEngine:
                      "kadar çift sayıları topla\", \"kotlin'de for döngüsü\" gibi yaz. Dil "
                      "listesi için `/diller`. Şimdilik dil kartından başlıyorum:\n\n")
             seed = self._search_kb("python", 1)
-            return intro + (seed[0][1].body if seed else "")
+            return intro + (seed[0][1].body if seed else "") + self._neural_code(t)
 
         if any(k in n for k in ("siir yaz", "hikaye yaz", "masal yaz", "sarki yaz", "deneme yaz")):
             konu = next((w for w in norm(t).split() if fold(w) not in _STOP), "gün")

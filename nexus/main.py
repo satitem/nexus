@@ -257,6 +257,10 @@ def handle_command(text: str, engine: AnswerEngine, model: M.NexusModel, prompt)
             else:
                 reply = vc.handle(f"{rest} kelimesi sözlükte var mı", engine.state)
             ui.show_reply(reply or Reply(f"`{rest}` için sözlük bilgisi bulunamadı.", source="vocab"))
+    elif cmd == "/sinir":
+        with ui.console.status("sinir ağı çalışıyor…"):
+            reply = engine.answer_ex(("/sinir " + rest).strip())
+        ui.show_reply(reply)
     else:
         ui.console.print(f"[yellow]Bilinmeyen komut: {cmd} — /help yazın[/yellow]")
     return None

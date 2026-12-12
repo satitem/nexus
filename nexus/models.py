@@ -222,8 +222,8 @@ MODELS: List[NexusModel] = [
         search_depth=0,
         code_bias=False,
         description=("Her mesaj bir video istemidir: sahneler, hava olayları, nesneler, yazılar ve "
-                     "3B çekimler kurallarla canlandırılır; GIF (ffmpeg varsa MP4) üretir. Sinir ağı "
-                     "kullanmaz."),
+                     "3B çekimler kurallarla canlandırılır; GIF (ffmpeg varsa MP4) üretir. İsteğe bağlı "
+                     "kendi sinir ağı (~10,8 M parametre) anlaşılmayan kelimeleri sözlüğe eşler."),
         kind="video",
         skills=("video",),
         web_fallback=False,
@@ -246,7 +246,7 @@ MODELS: List[NexusModel] = [
         code_bias=False,
         description=("Her mesaj bir 3B istemidir: şekiller, nesneler, renkler, ölçüler ve yerleşimler "
                      "kurallarla modellenir; OBJ/MTL, STL, glTF, PNG ve WebGL görüntüleyici üretir. "
-                     "Sinir ağı kullanmaz."),
+                     "İsteğe bağlı kendi sinir ağı (~10,8 M parametre) anlaşılmayan kelimeleri sözlüğe eşler."),
         kind="3d",
         skills=("three_d",),
         web_fallback=False,

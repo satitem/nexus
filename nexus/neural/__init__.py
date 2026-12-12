@@ -1,0 +1,271 @@
+"""nexus/neural — her nexus modelinin kendi, sıfırdan eğitilmiş küçük sinir ağı (isteğe bağlı).
+
+Hazır model ya da dış API yoktur: ağların mimarisi ve eğitim kodu bu depodadır
+(tools/sinir_egit.py, JAX; Kaggle TPU defteri: kaggle/nexus_sinir_egitim.ipynb). Eğitilen
+ağırlıklar `NEXUS_SINIR` klasöründe (varsayılan ~/.nexus/sinir) `<model>.npz` olarak durur;
+dosya yoksa nexus eskisi gibi yalnızca kurallarla çalışır. Çıkarım yalnızca numpy ister.
+
+Ağlar (hepsi ~10,8 milyon parametre: d=384, 6 katman, 6 dikkat başı):
+  * nexus-mini  — dil modeli, Vikipedi madde girişleri  -> kayıtsız "X nedir" için tanım taslağı
+  * nexus-core  — dil modeli, Türkçe Vikipedi            -> tanım taslağı
+  * nexus-deep  — dil modeli, Türkçe Vikipedi, 512 karakter bağlam -> daha uzun taslak
+  * nexus-code  — dil modeli, kaynak kod                  -> şablonu olmayan kod istekleri için taslak
+  * nexus-video — kelime sınıflandırıcı                   -> anlaşılmayan kelimeyi video sözlüğüne eşler
+  * nexus-3d    — kelime sınıflandırıcı                   -> anlaşılmayan kelimeyi 3B sözlüğüne eşler
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence
+
+TARGET_STEPS = 10_000_000
+ARCH = {"d": 384, "n_layer": 6, "n_head": 6}
+NONE_LABEL = "<yok>"
+
+
+@dataclass(frozen=True)
+class NetSpec:
+    key: str            # nexus model anahtarı
+    kind: str           # "lm" | "cls"
+    data: str           # eğitim verisi adı (tools/sinir_veri.py)
+    ctx: int            # bağlam (karakter)
+    batch: int          # eğitim yığını
+    role: str           # Türkçe görev tanımı
+
+
+NETS: Dict[str, NetSpec] = {s.key: s for s in (
+    NetSpec("nexus-mini", "lm", "wiki-giris", 256, 16, "kayıtsız tanım sorularına taslak (Vikipedi girişleri)"),
+    NetSpec("nexus-core", "lm", "wiki", 256, 16, "kayıtsız tanım sorularına taslak (Türkçe Vikipedi)"),
+    NetSpec("nexus-deep", "lm", "wiki", 512, 8, "daha uzun bağlamlı tanım taslağı (Türkçe Vikipedi)"),
+    NetSpec("nexus-code", "lm", "kod", 256, 16, "şablonu olmayan kod isteklerine kod taslağı"),
+    NetSpec("nexus-video", "cls", "video-kelime", 32, 256, "anlaşılmayan kelimeyi video sözlüğüne eşler"),
+    NetSpec("nexus-3d", "cls", "3d-kelime", 32, 256, "anlaşılmayan kelimeyi 3B sözlüğüne eşler"),
+)}
+
+_cache: Dict[str, object] = {}
+_errors: Dict[str, str] = {}
+
+
+def weights_dir() -> Path:
+    env = os.environ.get("NEXUS_SINIR")
+    return Path(env).expanduser() if env else Path.home() / ".nexus" / "sinir"
+
+
+def weights_path(key: str) -> Path:
+    return weights_dir() / f"{key}.npz"
+
+
+def numpy_ok() -> bool:
+    try:
+        import numpy  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def reset() -> None:
+    """Yüklü ağları unutur (ağırlık klasörü değişince)."""
+    _cache.clear()
+    _errors.clear()
+
+
+def get(key: str):
+    """Modelin ağı (Net) ya da None — ağırlık yoksa, numpy yoksa veya dosya bozuksa."""
+    if key not in NETS:
+        return None
+    if key in _cache:
+        return _cache[key]
+    net = None
+    path = weights_path(key)
+    if path.is_file() and numpy_ok():
+        try:
+            from .net import Net
+            net = Net(str(path))
+            if net.kind != NETS[key].kind:
+                _errors[key] = "ağ türü uyuşmuyor (%s)" % net.kind
+                net = None
+        except Exception as exc:          # bozuk dosya nexus'u çökertmesin
+            _errors[key] = str(exc)
+            net = None
+    _cache[key] = net
+    return net
+
+
+def _fmt_int(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
+
+
+def status() -> str:
+    """Ağların durumu (Markdown)."""
+    lines = ["**nexus sinir ağları** — sıfırdan eğitilmiş, her modelin kendi ağı (hedef: "
+             f"{_fmt_int(TARGET_STEPS)} adım, ~10,8 M parametre)", "",
+             f"Ağırlık klasörü: `{weights_dir()}`", ""]
+    if not numpy_ok():
+        lines.append("_numpy kurulu değil; ağlar için `pip install numpy` gerekir._")
+        lines.append("")
+    for key, spec in NETS.items():
+        net = get(key)
+        if net is not None:
+            loss = net.cfg.get("loss")
+            extra = f" · kayıp {loss:.3f}" if isinstance(loss, (int, float)) else ""
+            lines.append(f"- **{key}** — {spec.role}: **yüklü** · {_fmt_int(net.n_params)} parametre · "
+                         f"{_fmt_int(net.steps)} adım eğitildi{extra}")
+        else:
+            why = _errors.get(key, "ağırlık dosyası yok")
+            lines.append(f"- **{key}** — {spec.role}: _yok_ ({why})")
+    lines += ["", "Eğitim: Kaggle'da `kaggle/nexus_sinir_egitim.ipynb` (TPU) ya da "
+              "`python tools/sinir_egit.py`. Ağırlık yoksa nexus yalnızca kurallarla çalışır."]
+    return "\n".join(lines)
+
+
+def footer(key: str) -> str:
+    """Ağ çıktısının altına yazılan dürüst not."""
+    net = get(key)
+    if net is None:
+        return ""
+    return (f"{key} sinir ağı · {_fmt_int(net.n_params)} parametre · {_fmt_int(net.steps)} adım eğitildi · "
+            "sıfırdan eğitilmiş küçük bir ağın tahmini; doğruluğu garanti değil")
+
+
+def _tr_cap(s: str) -> str:
+    if not s:
+        return s
+    first = {"i": "İ", "ı": "I"}.get(s[0], s[0].upper())
+    return first + s[1:]
+
+
+def _cls_input(key: str, w: str) -> str:
+    """Video sözlüğü ASCII'ye katlanmış çalışır; 3B sözlüğü Türkçe harfleri korur."""
+    from ..textutil import fold_word, tr_lower
+    return fold_word(w) if key == "nexus-video" else tr_lower(w)
+
+
+def explain_words(key: str, words: Sequence[str]) -> List[tuple]:
+    """`/sinir eşle`: her kelime için (kelime, etiket, olasılık)."""
+    spec = NETS.get(key)
+    net = get(key)
+    if spec is None or spec.kind != "cls" or net is None or not words:
+        return []
+    probs = net.cls_probs([_cls_input(key, w) for w in words])
+    out = []
+    for w, row in zip(words, probs):
+        i = int(row.argmax())
+        out.append((w, net.labels[i] if i < len(net.labels) else NONE_LABEL, float(row[i])))
+    return out
+
+
+def _seed(text: str) -> int:
+    return int(hashlib.md5(text.encode("utf-8")).hexdigest()[:8], 16)
+
+
+_SENT_END = re.compile(r"(?<=[.!?])\s")
+
+
+def _trim_sentences(text: str, max_chars: int) -> str:
+    """Taslağı son tam cümlede keser."""
+    text = text.replace("\n\n", "\n").strip()
+    if len(text) > max_chars:
+        text = text[:max_chars]
+    cut = [m.start() for m in _SENT_END.finditer(text + " ")]
+    if cut:
+        text = text[:cut[-1]]
+    return text.strip()
+
+
+def define(model_key: str, topic: str, max_chars: int = 320) -> Optional[str]:
+    """Konu için dil modelinden tanım taslağı ("Konu, ...") ya da None."""
+    spec = NETS.get(model_key)
+    if spec is None or spec.kind != "lm" or model_key == "nexus-code":
+        return None
+    net = get(model_key)
+    topic = (topic or "").strip()
+    if net is None or not topic:
+        return None
+    head = _tr_cap(topic)
+    try:
+        body = net.generate(head, max_new=max_chars + 40, temperature=0.7, top_k=12,
+                            seed=_seed(model_key + head), stop=(". ", ".\n"), min_chars=60)
+    except Exception:
+        return None
+    text = _trim_sentences(head + body, max_chars)
+    return text if len(text) > len(head) + 10 else None
+
+
+def code_draft(model_key: str, request: str, max_chars: int = 700) -> Optional[str]:
+    """nexus-code ağından istek yorumuyla başlayan kod taslağı ya da None."""
+    if model_key != "nexus-code":
+        return None
+    net = get(model_key)
+    if net is None:
+        return None
+    prompt = "# " + re.sub(r"\s+", " ", request.strip())[:120] + "\ndef "
+    try:
+        body = net.generate(prompt, max_new=max_chars, temperature=0.6, top_k=10,
+                            seed=_seed(prompt), stop=("\n\n\n",), min_chars=80)
+    except Exception:
+        return None
+    code = (prompt + body).rstrip()
+    return code if len(code) > len(prompt) + 20 else None
+
+
+def continue_text(model_key: str, prompt: str, max_chars: int = 400) -> Optional[str]:
+    """`/sinir yaz <metin>`: metnin devamı (yalnızca dil modelleri)."""
+    spec = NETS.get(model_key)
+    if spec is None or spec.kind != "lm":
+        return None
+    net = get(model_key)
+    if net is None or not prompt.strip():
+        return None
+    try:
+        return prompt + net.generate(prompt, max_new=max_chars, temperature=0.8, top_k=20,
+                                     seed=_seed(model_key + prompt))
+    except Exception:
+        return None
+
+
+def normalize(model_key: str, words: Sequence[str], threshold: float = 0.6) -> Dict[str, str]:
+    """Sınıflandırıcı ağla anlaşılmayan kelimeleri sözlük kelimesine eşler: {kelime: etiket}."""
+    spec = NETS.get(model_key)
+    if spec is None or spec.kind != "cls":
+        return {}
+    net = get(model_key)
+    words = [w for w in dict.fromkeys(words) if w and len(w) <= spec.ctx]
+    if net is None or not words:
+        return {}
+    try:
+        probs = net.cls_probs([_cls_input(key, w) for w in words])
+    except Exception:
+        return {}
+    out: Dict[str, str] = {}
+    for w, row in zip(words, probs):
+        i = int(row.argmax())
+        lbl = net.labels[i] if i < len(net.labels) else NONE_LABEL
+        if lbl != NONE_LABEL and float(row[i]) >= threshold and lbl != w:
+            out[w] = lbl
+    return out
+
+
+_WORD_RX = re.compile(r"[^\W\d_]+", re.UNICODE)
+
+
+def apply_mapping(text: str, mapping: Dict[str, str]) -> str:
+    """Metindeki kelimeleri eşlemeye göre değiştirir; karşılaştırma ASCII-katlanmış yapılır
+    (ayrıştırıcılar anlaşılmayan kelimeyi "kirmzi" gibi katlanmış verebilir)."""
+    if not mapping:
+        return text
+    from ..textutil import fold_word
+    folded = {fold_word(k): v for k, v in mapping.items()}
+    return _WORD_RX.sub(lambda m: folded.get(fold_word(m.group(0)), m.group(0)), text)
+
+
+def mapping_note(mapping: Dict[str, str]) -> str:
+    return "_Sinir ağı düzeltmesi: " + ", ".join(f"{a} → **{b}**" for a, b in mapping.items()) + "_"
+
+
+def all_keys() -> List[str]:
+    return list(NETS)

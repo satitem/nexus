@@ -206,7 +206,8 @@ def capabilities() -> str:
         if row[1] not in shapes:
             shapes.append(row[1])
     lines = ["**nexus-video neler yapabilir?**", "",
-             "Kurallarla çalışan prosedürel bir metinden-videoya motorudur (sinir ağı değildir). "
+             "Kurallarla çalışan prosedürel bir metinden-videoya motorudur; görüntüyü üreten bir sinir ağı değildir "
+             "(isteğe bağlı küçük ağı yalnızca anlaşılmayan kelimeleri sözlüğe eşler). "
              "İstemi aşağıdaki sözlükle çözümler, sahneyi katman katman canlandırır ve GIF "
              "(ffmpeg varsa MP4) üretir.", ""]
     for cat, title in _CAT_TITLES:
@@ -237,6 +238,25 @@ def _fmt_files(files: Dict[str, Path]) -> List[str]:
     return out
 
 
+def _neural_retry(text: str):
+    """nexus-video ağı (varsa) anlaşılmayan kelimeleri video sözlüğüne eşler: (metin, not)."""
+    try:
+        from . import prompt as P
+        from .. import neural as NN
+        if NN.get("nexus-video") is None:
+            return text, ""
+        unknown = P.parse(text).unknown
+        mapping = NN.normalize("nexus-video", unknown) if unknown else {}
+        if not mapping:
+            return text, ""
+        text2 = NN.apply_mapping(text, mapping)
+        if len(P.parse(text2).unknown) < len(unknown):
+            return text2, NN.mapping_note(mapping)
+    except Exception:
+        pass
+    return text, ""
+
+
 def handle(text: str, state: Optional[dict] = None) -> Optional[Reply]:
     """Video oluşturma isteğini yanıtlar; istek video değilse None döner."""
     if not isinstance(text, str) or not text.strip():
@@ -254,12 +274,15 @@ def handle(text: str, state: Optional[dict] = None) -> Optional[Reply]:
     formats = ["gif", "png"]
     if state.get("video.mp4"):
         formats.append("mp4")
+    text, nnote = _neural_retry(text)
     try:
         res = generate(text, formats=formats, progress=state.get("video.progress"))
     except Exception as exc:  # üretim hatası sohbeti çökertmesin
         return Reply("Video üretilemedi: %s" % exc, source="video")
     spec = res.spec
     lines = ["**nexus-video · %s**" % (spec.title or "video"), ""]
+    if nnote:
+        lines += [nnote, ""]
     if spec.understood:
         lines.append("Anladıklarım: " + ", ".join(spec.understood))
     if spec.unknown:
@@ -270,7 +293,8 @@ def handle(text: str, state: Optional[dict] = None) -> Optional[Reply]:
     lines += _fmt_files(res.files)
     for n in res.notes:
         lines.append("_%s_" % n)
-    lines += ["", "_nexus-video kurallarla çalışan prosedürel bir motordur, sinir ağı değildir._",
+    lines += ["", "_nexus-video kurallarla çalışan prosedürel bir motordur; isteğe bağlı küçük sinir ağı "
+              "yalnızca anlaşılmayan kelimeleri sözlüğe eşler._",
               "Açmak için: `/ac`"]
     main = res.files.get("mp4") or res.files.get("gif")
     art = Artifact(kind="video", title=spec.title, path=str(main) if main else None,

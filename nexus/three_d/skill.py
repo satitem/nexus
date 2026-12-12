@@ -42,7 +42,7 @@ def capabilities() -> str:
     for d in SHAPES.values():
         groups.setdefault(d.group, []).append(d.name)
     lines = [
-        "**nexus-3d** — kural tabanlı (prosedürel) metinden 3B model üretimi; sinir ağı kullanmaz.",
+        "**nexus-3d** — kural tabanlı (prosedürel) metinden 3B model üretimi; isteğe bağlı küçük sinir ağı yalnızca anlaşılmayan kelimeleri sözlüğe eşler.",
         "",
         "- **Temel şekiller:** " + ", ".join(groups["temel"]),
         "- **Döndürme (torna) nesneleri:** " + ", ".join(groups["torna"]),
@@ -83,15 +83,43 @@ def handle(text: str, state: Optional[dict] = None) -> Optional[Reply]:
         return None
     if _intent_blockers(plan):
         return None
+    note = ""
+    if plan.unknown and (force or _is_3d(plan)):
+        text, plan, note = _neural_retry(text, plan)
     if not plan.items:
         if plan.capability and (_is_3d(plan) or force):
             return Reply(text=capabilities(), source=SOURCE)
         if (_is_3d(plan) and plan.create) or (force and (plan.create or _is_3d(plan))):
-            return Reply(text=_not_understood(plan), source=SOURCE)
+            return Reply(text=_with_note(note, _not_understood(plan)), source=SOURCE)
         return None
     if not (_is_3d(plan) or force):
         return None
-    return _make(text, plan, st)
+    reply = _make(text, plan, st)
+    if note:
+        reply = Reply(text=_with_note(note, reply.text), artifacts=reply.artifacts, source=reply.source)
+    return reply
+
+
+def _with_note(note: str, text: str) -> str:
+    return note + "\n\n" + text if note else text
+
+
+def _neural_retry(text: str, plan: Plan):
+    """nexus-3d ağı (varsa) anlaşılmayan kelimeleri sözlüğe eşler; plan iyileşirse onu kullanır."""
+    try:
+        from .. import neural as NN
+        mapping = NN.normalize("nexus-3d", plan.unknown)
+        if not mapping:
+            return text, plan, ""
+        text2 = NN.apply_mapping(text, mapping)
+        plan2 = parse(text2)
+    except Exception:
+        return text, plan, ""
+    if _intent_blockers(plan2):
+        return text, plan, ""
+    if len(plan2.items) > len(plan.items) or len(plan2.unknown) < len(plan.unknown):
+        return text2, plan2, NN.mapping_note(mapping)
+    return text, plan, ""
 
 
 def _not_understood(plan: Plan) -> str:
@@ -143,7 +171,7 @@ def _make(text: str, plan: Plan, st: dict) -> Reply:
     lines.append("")
     lines.append("Görüntüleyiciyi açmak için: `/ac`")
     lines.append("")
-    lines.append("_Kural tabanlı (prosedürel) üretim: sinir ağı yok; şekiller nexus-3d'nin kendi sözlüğünden kurulur._")
+    lines.append("_Kural tabanlı (prosedürel) üretim: şekiller nexus-3d'nin kendi sözlüğünden kurulur._")
     html_path = files.get("html")
     main = str(html_path) if html_path else str(next(iter(files.values())))
     art = Artifact(kind="3d", title=scene.title, path=main,

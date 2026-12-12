@@ -39,13 +39,14 @@ COMMANDS = {
     "/sozluk": "Sözlükte arar (60 bin temel + 500 bin ek kelime): /sozluk kitap (/vocab)",
     "/viki": "Yerel Türkçe Vikipedi'de arar (internetsiz): /viki Ankara (/wiki)",
     "/morph": "Kelimeyi kök + eklerine ayırır  (örn: /morph evlendirecekler)",
+    "/sinir": "Sinir ağları: durum · /sinir yaz <metin> · /sinir eşle <kelimeler> (/neural)",
     "/models": "Modelleri listeler ve model değiştirir (6 model)",
     "/clear": "Ekranı ve sohbet geçmişini temizler",
     "/help": "Bu yardım ekranını gösterir",
     "/exit": "nexus'tan çıkar (/quit, Ctrl+D)",
 }
 
-ALIASES = {"/run": "/calistir", "/langs": "/diller", "/page": "/sayfa", "/open": "/ac",
+ALIASES = {"/neural": "/sinir", "/run": "/calistir", "/langs": "/diller", "/page": "/sayfa", "/open": "/ac",
            "/read": "/oku", "/vocab": "/sozluk", "/wiki": "/viki", "/vikipedi": "/viki", "/quit": "/exit",
            "/yardim": "/help", "/modeller": "/models", "/temizle": "/clear", "/cikis": "/exit"}
 
