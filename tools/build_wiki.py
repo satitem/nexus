@@ -30,7 +30,6 @@ from collections import Counter
 from multiprocessing import Pool
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Tuple
-from xml.etree.ElementTree import iterparse
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -135,43 +134,55 @@ def _process(item: Tuple[int, str, str]) -> Optional[Tuple[int, str, bytes, str,
 
 
 # ------------------------------------------------------------------ döküm okuma
+_P_TITLE = re.compile(r"<title>(.*?)</title>", re.S)
+_P_NS = re.compile(r"<ns>(\d+)</ns>")
+_P_REDIRECT = re.compile(r'<redirect\s+title="([^"]*)"')
+_P_TEXT = re.compile(r"<text\b[^>]*?(?:/>|>(.*?)</text>)", re.S)
+
+
+def _parse_page(block: str) -> Optional[Tuple[str, str, str]]:
+    m = _P_NS.search(block)
+    if not m or m.group(1) != "0":
+        return None
+    t = _P_TITLE.search(block)
+    if not t:
+        return None
+    title = html.unescape(t.group(1))
+    red = _P_REDIRECT.search(block)
+    if red:
+        return "redirect", title, html.unescape(red.group(1))
+    tx = _P_TEXT.search(block)
+    return "page", title, html.unescape(tx.group(1) or "") if tx else ""
+
+
 def pages(path: str) -> Iterator[Tuple[str, str, str]]:
-    """(tür, başlık, metin/hedef) üretir: tür 'page' ya da 'redirect'."""
+    """(tür, başlık, metin/hedef) üretir: tür 'page' ya da 'redirect'.
+
+    XML ayrıştırıcı (expat) kullanılmaz: Python 3.14'teki bellek koruması çok büyük dökümlerde
+    "out of memory" verebiliyor. Döküm biçimi düzenli olduğu için her <page>…</page> bloğu metin
+    olarak kesilip düzenli ifadelerle okunur (bellek: yalnız o anki parça + bir sayfa)."""
+    import codecs
     opener = bz2.open if path.endswith(".bz2") else open
+    dec = codecs.getincrementaldecoder("utf-8")("replace")
     with opener(path, "rb") as fh:
-        ns_uri = ""
-        title = ""
-        ns = ""
-        redirect = ""
-        root = None
-        for event, el in iterparse(fh, events=("start", "end")):
-            tag = el.tag
-            if event == "start":
-                if root is None:
-                    root = el                       # <mediawiki>: işlenen sayfalar buradan silinir
-                if not ns_uri and tag.startswith("{"):
-                    ns_uri = tag[: tag.index("}") + 1]
-                continue
-            local = tag[len(ns_uri):] if tag.startswith(ns_uri) else tag
-            if local == "title":
-                title = el.text or ""
-            elif local == "ns":
-                ns = el.text or ""
-            elif local == "redirect":
-                redirect = el.get("title") or ""
-            elif local == "text":
-                if ns == "0" and title:
-                    if redirect:
-                        yield "redirect", title, redirect
-                    else:
-                        yield "page", title, el.text or ""
-            elif local == "page":
-                title, ns, redirect = "", "", ""
-                el.clear()
-                if root is not None:
-                    root.clear()                    # boş sayfa kabukları birikip belleği doldurmasın
-            if local in ("revision", "contributor"):
-                el.clear()
+        buf = ""
+        while True:
+            chunk = fh.read(1 << 20)
+            buf += dec.decode(chunk, final=not chunk)
+            pos = 0
+            while True:
+                end = buf.find("</page>", pos)
+                if end == -1:
+                    break
+                begin = buf.find("<page>", pos, end)
+                if begin != -1:
+                    res = _parse_page(buf[begin:end])
+                    if res is not None:
+                        yield res
+                pos = end + 7
+            buf = buf[pos:]
+            if not chunk:
+                break
 
 
 # ------------------------------------------------------------------ veritabanı
