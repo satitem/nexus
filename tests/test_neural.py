@@ -1,7 +1,7 @@
 """nexus/neural (numpy çıkarım), tools/sinir_veri.py ve tools/sinir_egit.py testleri.
 
 Ağırlıklar burada küçük ve rastgele kurulur (eğitilmiş ağ gerekmez); JAX gerektiren
-eşitlik testi yalnızca JAX kuruluysa koşar.
+eşitlik testi yalnızca JAX kuruluysa, PyTorch eşitlik testi yalnızca PyTorch kuruluysa koşar.
 """
 
 from __future__ import annotations
@@ -27,6 +27,12 @@ try:
     HAVE_JAX = True
 except Exception:
     HAVE_JAX = False
+
+try:
+    import torch  # noqa: F401
+    HAVE_TORCH = True
+except Exception:
+    HAVE_TORCH = False
 
 from nexus import neural as NN  # noqa: E402
 
@@ -275,6 +281,51 @@ class JaxParityTest(unittest.TestCase):
             E.main(["--veri", str(Path(d) / "veri"), "--cikti", str(Path(d) / "out"), "--modeller",
                     "nexus-core", "--kucuk", "--adim", "80", "--parca", "20", "--log-saniye", "0"])
             self.assertEqual(Net(str(Path(d) / "out" / "nexus-core.npz")).steps, 80)
+
+
+@unittest.skipUnless(HAVE_TORCH and np is not None, "PyTorch kurulu değil")
+class TorchParityTest(unittest.TestCase):
+    def test_torch_matches_numpy_trains_and_resumes(self) -> None:
+        import torch
+        import sinir_egit as E
+        import sinir_egit_torch as T
+        from nexus.neural.net import Net
+        with tempfile.TemporaryDirectory() as d:
+            for key, labels in (("nexus-core", None), ("nexus-3d", LABELS)):
+                cfg, P = _tiny_weights(Path(d), key, VOCAB, labels)
+                net = Net(str(Path(d) / f"{key}.npz"))
+                Pt = {k: torch.tensor(v) for k, v in net.p.items()}
+                with torch.no_grad():
+                    if net.kind == "lm":
+                        ids = net.encode("ankara küp")
+                        out = T.forward(Pt, torch.tensor([ids]), net.cfg)[0].numpy()
+                        diff = np.abs(out - net.lm_logits(ids)).max()
+                    else:
+                        x = net.encode_words(["kırmızı", "küp", "masa"])
+                        out = torch.softmax(T.forward(Pt, torch.tensor(x), net.cfg), -1).numpy()
+                        diff = np.abs(out - net.cls_probs(["kırmızı", "küp", "masa"])).max()
+                self.assertLess(float(diff), 1e-4)
+            # Küçük eğitim (işlemcide): kayıp düşmeli, dosyalar JAX biçiminde olmalı.
+            veri, out = Path(d) / "veri", Path(d) / "out"
+            veri.mkdir()
+            (veri / "wiki.txt").write_text("ankara türkiye'nin başkentidir. " * 200, encoding="utf-8")
+            args = ["--veri", str(veri), "--cikti", str(out), "--modeller", "nexus-core", "--kucuk",
+                    "--log-saniye", "0", "--cihaz", "cpu"]
+            self.assertEqual(T.main(args + ["--adim", "60"]), 0)
+            net = Net(str(out / "nexus-core.npz"))
+            self.assertEqual(net.steps, 60)
+            self.assertLess(net.cfg["loss"], 3.0)
+            cfg, st = E.load_ckpt(out / "ckpt" / "nexus-core.ckpt.npz")
+            self.assertEqual(st["step"], 60)
+            self.assertGreater(float(np.abs(st["v"]["tok_emb"]).sum()), 0.0)
+            # Devam: 60 adımlık denetim noktasından 80'e; nexus klasörüne kurulum (--kur).
+            os.environ["NEXUS_SINIR"] = str(Path(d) / "kurulu")
+            try:
+                T.main(args + ["--adim", "80", "--kur"])
+            finally:
+                del os.environ["NEXUS_SINIR"]
+            self.assertEqual(Net(str(out / "nexus-core.npz")).steps, 80)
+            self.assertEqual(Net(str(Path(d) / "kurulu" / "nexus-core.npz")).steps, 80)
 
 
 if __name__ == "__main__":
