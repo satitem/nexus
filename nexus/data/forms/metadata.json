@@ -1,0 +1,25 @@
+{
+  "sürüm": "1.5.0",
+  "sayılar": {
+    "yeni_biçim": 5000000,
+    "fiil_kökü": 1597,
+    "isim_kökü": 6461,
+    "taban": 26919,
+    "bilinen_önceki": 705813
+  },
+  "taban_türleri": {
+    "n": 6461,
+    "nv": 1918,
+    "v": 1597,
+    "vv": 1597,
+    "vb": 1597,
+    "vf": 1596,
+    "va": 1597,
+    "vp": 1597,
+    "nc": 4542,
+    "ns": 4417
+  },
+  "tüm_sözlük_farklı_kelime": 5705813,
+  "kaynak": "Kökler ve düzensiz tabanlar: Türkçe Vikipedi kelime sıklıkları (CC BY-SA 4.0); biçimler nexus'un kurallı çekim motoruyla (nexus/turkform.py) üretilir.",
+  "not": "Biçimler dosyada tutulmaz; kelime sorulunca kök + ek olarak tanınır."
+}

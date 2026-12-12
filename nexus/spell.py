@@ -184,7 +184,10 @@ def _known(word: str) -> bool:
             return True
         if _biglex_contains(word):
             return True
-        return _analyzable_strict(word)
+        if _analyzable_strict(word):
+            return True
+        from . import turkform                        # 5.000.000 kurallı çekim (geldiğimde ...)
+        return turkform.is_form(word)
     except Exception:
         return False
 

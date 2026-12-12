@@ -30,6 +30,8 @@ include = [
     "nexus/data/wordbank/*.json.gz",
     "nexus/data/wordbank/metadata.json",
     "nexus/data/vocab60k.tsv.gz",
+    "nexus/data/lexicon/*",
+    "nexus/data/forms/*",
 ]
 
 [tool.hatch.build.targets.wheel]

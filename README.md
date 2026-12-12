@@ -29,6 +29,13 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
 - **500.000 yeni kelime:** Vosk konuşma tanıma sözlükleri ve Türkçe Vikipedi'de en sık geçen
   gerçek kelimelerden; 60.000 temel sözlük ve 150.000'lik kelime bankasıyla birlikte tüm modellerde
   arama, öneri, tamamlama ve yazım düzeltmede kullanılır.
+- **5.000.000 yeni Türkçe kelime biçimi:** Vikipedi'de çoğul ve hâl ekleriyle görülmüş 6.461 gerçek
+  isim kökü ve mastarıyla görülmüş 1.597 gerçek fiil kökü, nexus'un kurallı çekim motoruyla
+  (`nexus/turkform.py`: ünlü uyumu, ünsüz benzeşmesi, kaynaştırma, yumuşama) çekilir:
+  *kitaplarımızdan, geldiğimde, okuyamıyorum, evdeyken, öğretmenlerimizden...* Biçimler dosyaya
+  yazılmaz; kelime sorulunca kök + ek olarak anında tanınır (~8 MB bellek, kök tablosu 81 KB).
+  Toplam: **5.705.813 farklı kelime**, tüm modellerde. Dürüst not: biçimlerin hepsi dilbilgisel
+  olarak doğrudur ama hepsi günlük dilde sık kullanılmaz.
 
 - **35 programlama dili** — her dilde 14 hazır görev (fibonacci, asal sayılar, sıralama, sınıf,
   dosya, hata yakalama, ikili arama...), döngü üretici ("go'da 1'den 100'e kadar çift sayıları
@@ -89,7 +96,7 @@ USB'den: `terminal.bat` (çıktılar USB'deki `ciktilar` klasörüne yazılır).
 | `/web <sorgu>` | Webde arar |
 | `/web on` · `/web off` · `/web test` | Otomatik web katmanını açar / kapatır, bağlantıyı dener |
 | `/oku <adres>` | Bir web sayfasını okuyup özetler |
-| `/sozluk <kelime>` | Sözlükte arar (60 bin temel + 500 bin ek kelime), yazım önerir |
+| `/sozluk <kelime>` | Sözlükte arar (60 bin temel + 500 bin ek kelime + 5 milyon çekim biçimi), yazım önerir |
 | `/viki <konu>` | Yerel Türkçe Vikipedi'de arar (internetsiz) |
 | `/morph <kelime>` | Kelimeyi kök + eklerine ayırır |
 | `/models` | Model değiştirir (6 model) |
@@ -169,6 +176,7 @@ Türkçe Vikipedi dökümünü (~1 GB, dumps.wikimedia.org) bir kez indirip yere
 ```bash
 python tools/build_wiki.py trwiki-latest-pages-articles.xml.bz2   # yerel_veri/vikipedi.db kurar
 python tools/build_lexicon.py                                     # ek sözlüğü Vikipedi kelimeleriyle yeniler
+python tools/build_forms.py                                       # 5.000.000 çekim biçiminin kök tablosu
 ```
 
 Kurulum ~600 bin maddeyi okur, metinleri sıkıştırıp tam metin dizini kurar ve veritabanının yerini
@@ -188,10 +196,11 @@ adresleri (127.0.0.1, 192.168.x.x ...) `/oku` ile açılmaz. `/web off`, `--no-w
 ## Testler
 
 ```bash
-python -B -m unittest discover -s tests -t .     # 393 birim testi
+python -B -m unittest discover -s tests -t .     # 427 birim testi
 python -B tools/test_langs.py                     # 35 dilin programlarını kurulu derleyicilerle çalıştırır
 python -B tools/build_vocab.py --report          # 60.000 kelimelik sözlüğü yerel kaynaklardan yeniden üretir
 python -B tools/build_lexicon.py                  # 500.000 kelimelik ek sözlüğü (Vosk + Vikipedi) yeniden üretir
+python -B tools/build_forms.py                    # 5.000.000 çekim biçimini tam sayar, yazar ve yeniden sayarak doğrular
 ```
 
 Windows'ta Türkçe konsol için `PYTHONUTF8=1` önerilir (`terminal.bat` bunu ayarlar).

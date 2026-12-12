@@ -560,8 +560,9 @@ class AnswerEngine:
         note = ""
         routed = t
         attempts = [t]
-        if self.profile.kind == "chat":
+        if self.profile.kind == "chat" and not self._word_question(t):
             # Yazım hatası varsa önce düzeltilmiş metin denenir ("rsut'ta fibonacci yaz").
+            # "X mi Y mi doğru" gibi yazım sorularında soru olduğu gibi kalır.
             fixed, fixes = self._spell(t)
             if fixes:
                 note = "_Yazım düzeltildi: **%s**_\n\n" % fixed
@@ -599,6 +600,14 @@ class AnswerEngine:
         if len(hits) > 1 and hits[1][0] >= best_score * 0.7:
             body += f"\n\n**İlgili** — *{hits[1][1].heading}*: {hits[1][1].body}"
         return body
+
+    @staticmethod
+    def _word_question(t: str) -> bool:
+        try:
+            from . import vocab60k
+            return vocab60k.is_word_question(t)
+        except Exception:
+            return False
 
     def _spell(self, t: str) -> Tuple[str, List[Tuple[str, str]]]:
         try:

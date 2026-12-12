@@ -264,9 +264,29 @@ def big_lookup(word: str):
         return None
 
 
+def form_lookup(word: str):
+    """5.000.000'luk kurallı Türkçe çekimde: (taban, tür, ek) / None — "geldiğimde" → ("gel", "v", "diğimde")."""
+    try:
+        from . import turkform
+        return turkform.analyze(word)
+    except Exception:
+        return None
+
+
 def contains_any(word: str) -> bool:
-    """Temel sözlük, kelime bankası ya da 500.000'lik ek sözlükte mi?"""
-    return contains(word) or big_lookup(word) is not None
+    """Temel sözlük, kelime bankası, 500.000'lik ek sözlük ya da kurallı Türkçe çekimde mi?"""
+    return contains(word) or big_lookup(word) is not None or form_lookup(word) is not None
+
+
+def _form_desc(fa) -> str:
+    """("kitap", "n", "larımızdan") → 'kök **kitap** (isim) + **-larımızdan**'."""
+    base, btype, suffix = fa
+    from .turkform import BASE_KIND
+    kind = BASE_KIND.get(btype, "kelime")
+    note = {"ns": ", ünlüyle başlayan eklerdeki biçimi", "vv": ", ünlüyle başlayan eklerdeki biçimi",
+            "vp": ", şimdiki zaman tabanı", "vf": ", gelecek zaman tabanı", "va": ", geniş zaman tabanı",
+            "vb": ", yeterlilik tabanı"}.get(btype, "")
+    return "taban **%s** (%s%s) + **-%s**" % (base, kind, note, suffix)
 
 
 def total_words() -> Dict[str, int]:
@@ -281,6 +301,18 @@ def total_words() -> Dict[str, int]:
         out["vosk_en"] = int(sayi.get("vosk_en", 0))
         out["vikipedi"] = int(sayi.get("vikipedi", 0))
         out["toplam_farklı"] = int(meta.get("tüm_sözlük_farklı_kelime", 0) or 0)
+    except Exception:
+        pass
+    try:
+        from . import turkform
+        fmeta = turkform.metadata()
+        fs = fmeta.get("sayılar", {}) if isinstance(fmeta, dict) else {}
+        if fs.get("yeni_biçim"):
+            out["çekim"] = int(fs["yeni_biçim"])
+            out["çekim_fiil"] = int(fs.get("fiil_kökü", 0))
+            out["çekim_isim"] = int(fs.get("isim_kökü", 0))
+            out["toplam_farklı"] = int(fmeta.get("tüm_sözlük_farklı_kelime", 0) or 0) or \
+                out.get("toplam_farklı", 0) + out["çekim"]
     except Exception:
         pass
     try:
@@ -905,6 +937,10 @@ def _total_line() -> str:
         _fmt_int(t["temel"]), _fmt_int(t.get("banka", 0)), _fmt_int(t["ek"])))
     parts.append("  - ek sözlüğün kaynakları: %s Vosk Türkçe, %s Vosk İngilizce, %s Türkçe Vikipedi kelimesi" % (
         _fmt_int(t.get("vosk_tr", 0)), _fmt_int(t.get("vosk_en", 0)), _fmt_int(t.get("vikipedi", 0))))
+    if t.get("çekim"):
+        parts.append("- **Kurallı Türkçe çekim (1.5.0):** %s yeni kelime biçimi — %s fiil ve %s isim kökünden "
+                     "(gerçek kökler Vikipedi'den; ör. *kitaplarımızdan, geldiğimde, okuyamıyorum, evdeyken*)" % (
+                         _fmt_int(t["çekim"]), _fmt_int(t.get("çekim_fiil", 0)), _fmt_int(t.get("çekim_isim", 0))))
     return "\n".join(parts)
 
 
@@ -931,6 +967,8 @@ def _lookup_reply(x: str, state: Optional[dict]) -> Reply:
     elif big is not None:
         extra = " — Vikipedi'de **%s** kez geçiyor" % _fmt_int(big[2]) if big[1] == "w" else ""
         text = "**Evet**, “%s” büyük sözlüğümde var (%s)%s." % (big[0], _SRC_LABEL.get(big[1], big[1]), extra)
+    elif form_lookup(x) is not None:
+        text = "**Evet**, “%s” kurallı bir Türkçe çekim — %s." % (tr_lower(x), _form_desc(form_lookup(x)))
     else:
         sug = suggest(x, 5)
         text = "**Hayır**, “%s” sözlüğümde yok." % x
@@ -945,6 +983,9 @@ def _spell_reply(x: str, state: Optional[dict]) -> Reply:
         big = big_lookup(x)
         return _reply("“%s” **doğru yazılmış** — büyük sözlüğümde var (%s)." % (
             big[0], _SRC_LABEL.get(big[1], big[1])), state, "spell", x)
+    if wi is None and form_lookup(x) is not None:
+        return _reply("“%s” **doğru yazılmış** — kurallı Türkçe çekim: %s." % (
+            tr_lower(x), _form_desc(form_lookup(x))), state, "spell", x)
     if wi is not None:
         text = "“%s” **doğru yazılmış** — sözlükte var (%s)." % (wi.word, _describe(wi))
         alts = [s for s in suggest(x, 4) if s != wi.word]
@@ -962,8 +1003,26 @@ def _spell_reply(x: str, state: Optional[dict]) -> Reply:
     return _reply(text, state, "spell", x)
 
 
+def is_word_question(text: str) -> bool:
+    """Mesaj bir yazım/kelime sorusu mu ("X mi Y mi doğru", "X nasıl yazılır", "X kelimesi var mı")?
+    Böyle sorularda yazım düzeltici soruyu değiştirmemeli."""
+    t = _prep(text)
+    return bool(t) and any(rx.match(t) for group in (_P_CHOICE, _P_SPELL, _P_LOOKUP, _P_CHECK) for rx in group)
+
+
 def _choice_reply(x: str, y: str, state: Optional[dict]) -> Reply:
     ix, iy = info(x), info(y)
+    kx, ky = ix is not None or contains_any(x), iy is not None or contains_any(y)
+    if kx != ky:
+        good, bad = (x, y) if kx else (y, x)
+        wi = ix if kx else iy
+        fa = form_lookup(good) if wi is None and big_lookup(good) is None else None
+        why = " (kurallı çekim: %s)" % _form_desc(fa) if fa else ""
+        return _reply("Doğrusu **%s**%s. (“%s” sözlüğümde yok.)" % (wi.word if wi else tr_lower(good), why, bad),
+                      state, "choice", x)
+    if kx and ky and not (ix and iy):
+        return _reply("İkisi de doğru yazılmış Türkçe biçimler: **%s** ve **%s**. Anlama göre ikisi de "
+                      "kullanılabilir." % (tr_lower(x), tr_lower(y)), state, "choice", x)
     if ix and not iy:
         text = "Doğrusu **%s**. (“%s” sözlüğümde yok.)" % (ix.word, y)
     elif iy and not ix:
@@ -987,7 +1046,7 @@ def _check_reply(t: str, state: Optional[dict]) -> Optional[Reply]:
     rows = []
     for w in words:
         base = _split_apos(w)[0]
-        if len(base) < 2 or contains(base) or _analyzable(base):
+        if len(base) < 2 or contains(base) or _analyzable(base) or form_lookup(base) is not None:
             continue
         sug = suggest(base, 3)
         rows.append("- **%s** → %s" % (base, ", ".join(sug) if sug else "_öneri yok_"))
