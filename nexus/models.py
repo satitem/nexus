@@ -1,6 +1,6 @@
 """nexus'un kendi modelleri — dış model yok.
 
-nexus hiçbir dış LLM kullanmaz. Buradaki yedi model, nexus'un kendi yerel motorunun farklı
+nexus hiçbir dış LLM kullanmaz. Buradaki sekiz model, nexus'un kendi yerel motorunun farklı
 yapılandırmalarıdır: hangi alt sistemlerin ve becerilerin devreye gireceğini, aramanın kaç
 adayı değerlendireceğini ve yanıtın ne kadar ayrıntılı olacağını belirlerler.
 
@@ -18,6 +18,8 @@ kelime). Yazım hataları (spell.py) her modelde yönlendirmeden önce düzeltil
   * nexus-3d    — prosedürel metinden 3B modele (OBJ/MTL, STL, glTF, PNG, WebGL görüntüleyici)
   * nexus-musix — makam/usul kurallarıyla (eğitilmişse kendi sinir ağıyla) Türkçe şarkı
                   (WAV, ffmpeg varsa MP3, MIDI, güfte)
+  * nexus-foto  — kendi sinir ağıyla Türkçe istemden 32×32 fotoğraf (110 konu, PNG; ağ yoksa ya da
+                  konu bilinmiyorsa nexus-video'nun kurallı sahne motoruyla tek kare)
 
 Bellek (Windows, Python 3.14, çalışma kümesi ölçüldü): Python + motor ~19 MB; beceriler
 yalnızca ilk kullanımda yüklenir. `ram_mb`, modelin tüm becerileri bir kez kullanıldıktan
@@ -34,14 +36,16 @@ from typing import Dict, List, Optional, Tuple
 BASE_RAM_MB = 19
 
 # Beceri adları (skills.SKILL_MODULES anahtarları) ve dağıtım sırası.
-CHAT_SKILLS: Tuple[str, ...] = ("video", "three_d", "music", "webgen", "codegen", "devtools", "wiki", "webaccess", "vocab")
+CHAT_SKILLS: Tuple[str, ...] = ("video", "three_d", "music", "photo", "webgen", "codegen", "devtools", "wiki", "webaccess", "vocab")
 
-KIND_LABELS: Dict[str, str] = {"chat": "sohbet", "video": "video", "3d": "3B", "music": "müzik"}
+KIND_LABELS: Dict[str, str] = {"chat": "sohbet", "video": "video", "3d": "3B", "music": "müzik",
+                               "photo": "fotoğraf"}
 
 SKILL_LABELS: Dict[str, str] = {
     "video": "video",
     "three_d": "3B",
     "music": "müzik",
+    "photo": "fotoğraf",
     "webgen": "sayfa",
     "codegen": "kod",
     "devtools": "araçlar",
@@ -69,7 +73,7 @@ class NexusModel:
     code_bias: bool
     description: str
     # v1.5.0 — varsayılanlı yeni alanlar (eski çağrılar bozulmaz)
-    kind: str = "chat"                      # "chat" | "video" | "3d" | "music"
+    kind: str = "chat"                      # "chat" | "video" | "3d" | "music" | "photo"
     skills: Tuple[str, ...] = ()            # dağıtım sırasıyla açık beceriler
     web_fallback: bool = False              # yerelde cevap yoksa webaccess.fallback denenebilir
     artifacts: bool = True                  # dosya üretebilir (kod dosyası, sayfa, 3B, video)
@@ -113,6 +117,8 @@ class NexusModel:
             return "three_d"
         if self.kind == "music":
             return "music"
+        if self.kind == "photo":
+            return "photo"
         return None
 
 
@@ -284,6 +290,29 @@ MODELS: List[NexusModel] = [
         examples=("hicaz makamında hüzünlü bir şarkı", "uşşak aksak şarkı yap, ud ile",
                   "rast sofyan neşeli şarkı, sözleri: \"Sabah oldu uyan gönül\"", "nihavend 60 saniye kanun"),
     ),
+    NexusModel(
+        key="nexus-foto",
+        name="nexus-foto",
+        tagline="Türkçe istemden fotoğraf (kendi sinir ağı)",
+        ram_mb=85,
+        speed="★★★☆☆",
+        depth="★★☆☆☆",
+        use_facts=False,
+        use_kb=False,
+        use_morph=False,
+        use_math=False,
+        search_depth=0,
+        code_bias=False,
+        description=("Her mesaj bir fotoğraf istemidir. Kendi sinir ağı (~10,8 M parametre, CIFAR-10/100 ile "
+                     "sıfırdan eğitilir) 110 konuda (kedi, köpek, at, uçak, gül, deniz, dağ ...) 32×32 piksellik "
+                     "fotoğrafı piksel piksel üretir; nexus 256×256'ya büyütüp PNG olarak verir (varsayılan 4 aday). "
+                     "Ağ yoksa ya da konu bilinmiyorsa sahne nexus-video'nun kurallı çizim motoruyla çizilir."),
+        kind="photo",
+        skills=("photo",),
+        web_fallback=False,
+        artifacts=True,
+        examples=("kedi fotoğrafı yap", "bir gül resmi çiz", "9 tane at fotoğrafı", "denizde gemi fotoğrafı"),
+    ),
 ]
 
 DEFAULT_MODEL = "nexus-core"
@@ -293,6 +322,11 @@ _ALIASES: Dict[str, str] = {
     "muzik": "nexus-musix",
     "müzik": "nexus-musix",
     "music": "nexus-musix",
+    "foto": "nexus-foto",
+    "fotograf": "nexus-foto",
+    "fotoğraf": "nexus-foto",
+    "photo": "nexus-foto",
+    "resim": "nexus-foto",
     "3b": "nexus-3d",
     "nexus-3b": "nexus-3d",
     "kod": "nexus-code",

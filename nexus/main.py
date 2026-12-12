@@ -90,7 +90,7 @@ def _last_path(engine: AnswerEngine) -> Optional[str]:
                     return files[key]
             if art.path:
                 return art.path
-    for key in ("webgen.last", "3d.last", "video.last", "music.last"):
+    for key in ("webgen.last", "3d.last", "video.last", "music.last", "photo.last"):
         if engine.state.get(key):
             return engine.state[key]
     return None
@@ -158,20 +158,22 @@ def handle_command(text: str, engine: AnswerEngine, model: M.NexusModel, prompt)
             with ui.console.status("kurulu derleyiciler aranıyor…"):
                 tc = runner.available_languages()
             ui.show_reply(Reply(cg.language_table(tc), source="codegen"))
-    elif cmd in ("/video", "/3d", "/sayfa", "/muzik"):
+    elif cmd in ("/video", "/3d", "/sayfa", "/muzik", "/foto"):
         if not rest:
             ui.console.print(f"[yellow]Kullanım: {cmd} <istek>[/yellow]")
             return None
         name, flag = {"/video": ("video", "video.force"), "/3d": ("three_d", "3d.force"),
-                      "/sayfa": ("webgen", "webgen.force"), "/muzik": ("music", "music.force")}[cmd]
+                      "/sayfa": ("webgen", "webgen.force"), "/muzik": ("music", "music.force"),
+                      "/foto": ("photo", "photo.force")}[cmd]
         mod = _skill(name)
         if mod is None:
             return None
-        if name in ("video", "music"):
-            engine.state[name + ".progress"] = (ui.ProgressLine("video") if name == "video"
-                                                else ui.ProgressLine("şarkı", "adım"))
+        if name in ("video", "music", "photo"):
+            engine.state[name + ".progress"] = {"video": lambda: ui.ProgressLine("video"),
+                                                "music": lambda: ui.ProgressLine("şarkı", "adım"),
+                                                "photo": lambda: ui.ProgressLine("fotoğraf", "piksel")}[name]()
         try:
-            if name in ("video", "music"):
+            if name in ("video", "music", "photo"):
                 reply = _forced(engine, flag, mod, rest)
             else:
                 with ui.console.status("üretiliyor…"):
@@ -179,6 +181,7 @@ def handle_command(text: str, engine: AnswerEngine, model: M.NexusModel, prompt)
         finally:
             engine.state.pop("video.progress", None)
             engine.state.pop("music.progress", None)
+            engine.state.pop("photo.progress", None)
         if reply is None:
             ui.console.print("[yellow]Bu istemden bir çıktı üretemedim.[/yellow]")
         else:
@@ -187,7 +190,7 @@ def handle_command(text: str, engine: AnswerEngine, model: M.NexusModel, prompt)
     elif cmd == "/ac":
         path = rest or _last_path(engine)
         if not path:
-            ui.console.print("[yellow]Açılacak dosya yok.[/yellow] Önce bir sayfa, 3B model, video ya da şarkı üret.")
+            ui.console.print("[yellow]Açılacak dosya yok.[/yellow] Önce bir sayfa, 3B model, video, şarkı ya da fotoğraf üret.")
         elif open_path(path):
             ui.console.print(f"[green]Açıldı:[/green] {path}")
         else:
@@ -354,7 +357,7 @@ def _one_shot(model_key: str, flag: Optional[str], skill: Optional[str], text: s
 def main(argv: Optional[List[str]] = None) -> int:
     _utf8_console()
     p = argparse.ArgumentParser(prog="nexus", description="Yerel terminal AI asistanı (kendi motoru)")
-    p.add_argument("-m", "--model", help="Model adı veya numarası (1-7)")
+    p.add_argument("-m", "--model", help="Model adı veya numarası (1-8)")
     p.add_argument("--morph", nargs="+", metavar="KELIME", help="Morfem analizi yap ve çık")
     p.add_argument("--list", action="store_true", help="Modelleri listele ve çık")
     p.add_argument("--diller", action="store_true", help="35 dili ve kurulu derleyicileri listele")
@@ -365,6 +368,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--mp4", action="store_true", help=argparse.SUPPRESS)  # eski: MP4 artık varsayılan
     p.add_argument("--3d", dest="model3d", metavar="ISTEK", help="3B model üret (nexus-3d) ve çık")
     p.add_argument("--muzik", metavar="ISTEK", help="şarkı üret (nexus-musix: WAV/MP3/MIDI/güfte) ve çık")
+    p.add_argument("--foto", metavar="ISTEK", help="fotoğraf üret (nexus-foto: PNG) ve çık")
     p.add_argument("--sayfa", metavar="ISTEK", help="web sayfası üret ve çık")
     p.add_argument("--offline", "--no-web", dest="offline", action="store_true",
                    help="web katmanını tamamen kapat (tamamen çevrimdışı)")
@@ -398,6 +402,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.saniye:
             args.muzik += " %d saniye" % int(args.saniye)
         return _one_shot("nexus-musix", "music.force", "music", args.muzik)
+    if args.foto:
+        return _one_shot("nexus-foto", "photo.force", "photo", args.foto)
     if args.sayfa:
         return _one_shot("nexus-core", "webgen.force", "webgen", args.sayfa)
     if args.kod:

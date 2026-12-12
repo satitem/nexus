@@ -33,15 +33,16 @@ COMMANDS = {
     "/video": "Metinden video üretir: /video gün batımında tekne (MP4; \"gif\" yazarsan GIF de)",
     "/3d": "Metinden 3B model üretir: /3d bir masa ve dört sandalye (OBJ, STL, glTF, HTML)",
     "/muzik": "Makam ve usulle şarkı besteler: /muzik hicaz aksak hüzünlü (MP3/WAV, MIDI, güfte)",
+    "/foto": "Fotoğraf üretir (kendi sinir ağı, 32×32 → 256×256 PNG): /foto kedi (/resim)",
     "/sayfa": "Tek dosyalık web sayfası üretir: /sayfa portföy sitesi (/page)",
-    "/ac": "Son üretilen dosyayı açar (sayfa, 3B görüntüleyici, video, şarkı) (/open)",
+    "/ac": "Son üretilen dosyayı açar (sayfa, 3B görüntüleyici, video, şarkı, fotoğraf) (/open)",
     "/web": "Webde arar: /web <sorgu> · otomatik web katmanı: /web on | off · bağlantı: /web test",
     "/oku": "Bir web sayfasını okuyup özetler: /oku https://ornek.com (/read)",
     "/sozluk": "Sözlükte arar (60 bin temel + 500 bin ek kelime): /sozluk kitap (/vocab)",
     "/viki": "Yerel Türkçe Vikipedi'de arar (internetsiz): /viki Ankara (/wiki)",
     "/morph": "Kelimeyi kök + eklerine ayırır  (örn: /morph evlendirecekler)",
     "/sinir": "Sinir ağları: durum · /sinir yaz <metin> · /sinir eşle <kelimeler> (/neural)",
-    "/models": "Modelleri listeler ve model değiştirir (7 model)",
+    "/models": "Modelleri listeler ve model değiştirir (8 model)",
     "/clear": "Ekranı ve sohbet geçmişini temizler",
     "/help": "Bu yardım ekranını gösterir",
     "/exit": "nexus'tan çıkar (/quit, Ctrl+D)",
@@ -50,12 +51,13 @@ COMMANDS = {
 ALIASES = {"/neural": "/sinir", "/run": "/calistir", "/langs": "/diller", "/page": "/sayfa", "/open": "/ac",
            "/read": "/oku", "/vocab": "/sozluk", "/wiki": "/viki", "/vikipedi": "/viki", "/quit": "/exit",
            "/yardim": "/help", "/modeller": "/models", "/temizle": "/clear", "/cikis": "/exit",
-           "/müzik": "/muzik", "/music": "/muzik", "/sarki": "/muzik", "/şarkı": "/muzik", "/song": "/muzik"}
+           "/müzik": "/muzik", "/music": "/muzik", "/sarki": "/muzik", "/şarkı": "/muzik", "/song": "/muzik",
+           "/fotograf": "/foto", "/fotoğraf": "/foto", "/photo": "/foto", "/resim": "/foto"}
 
 
 def show_logo() -> None:
     console.print(Text(LOGO, style="bold cyan"))
-    console.print(f"  [dim]v{__version__} · yerel AI asistanı · kendi motor · 35 dil · nexus-video · nexus-3d · nexus-musix[/dim]\n")
+    console.print(f"  [dim]v{__version__} · yerel AI asistanı · kendi motor · 35 dil · nexus-video · nexus-3d · nexus-musix · nexus-foto[/dim]\n")
 
 
 def models_table(current: Optional[str] = None) -> Table:
@@ -238,10 +240,11 @@ def stream_reply(chunks) -> str:
 
 # ---------------------------------------------------------------------- v1.5.0 yanıt gösterimi
 _KIND_NAMES = {"code": "Kod", "3d": "3B model", "web": "Web sayfası", "video": "Video", "audio": "Şarkı",
-               "file": "Dosya"}
+               "image": "Fotoğraf", "file": "Dosya"}
 _FILE_NAMES = {"html": "HTML", "gif": "GIF", "mp4": "MP4", "png": "PNG", "obj": "OBJ", "mtl": "MTL",
                "stl": "STL", "gltf": "glTF", "frames": "Kareler", "mp3": "MP3", "wav": "WAV", "mid": "MIDI",
-               "lrc": "Güfte (.lrc)", "txt": "Güfte + nota"}
+               "lrc": "Güfte (.lrc)", "txt": "Güfte + nota",
+               **{"png%d" % i: "PNG %d" % i for i in range(1, 10)}}
 
 
 def show_reply(reply) -> None:

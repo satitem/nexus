@@ -544,6 +544,7 @@ class AnswerEngine:
         self.state["video.force"] = self.profile.kind == "video"
         self.state["3d.force"] = self.profile.kind == "3d"
         self.state["music.force"] = self.profile.kind == "music"
+        self.state["photo.force"] = self.profile.kind == "photo"
         self.last_reply: Optional[Reply] = None
         self._source = "engine"
         self._extra: Optional[Reply] = None

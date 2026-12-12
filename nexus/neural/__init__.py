@@ -14,6 +14,8 @@ Ağlar (hepsi ~10,8 milyon parametre: d=384, 6 katman, 6 dikkat başı):
   * nexus-3d    — kelime sınıflandırıcı                   -> anlaşılmayan kelimeyi 3B sözlüğüne eşler
   * nexus-musix — dil modeli, makam müziği notası (SymbTr) -> makam/usul/güfteli şarkı notası
                   (eğitimde ayrı tutulan eserlerle sınanır; ezber başlayınca en iyi ağırlık saklanır)
+  * nexus-foto  — dil modeli, fotoğraf "metni" (CIFAR-10/100: etiket + 32×32 palet rengi)
+                  -> Türkçe istemden 32×32 fotoğraf (nexus/foto); her örnek tam bir fotoğraftır
 """
 
 from __future__ import annotations
@@ -48,7 +50,11 @@ NETS: Dict[str, NetSpec] = {s.key: s for s in (
     NetSpec("nexus-video", "cls", "video-kelime", 32, 256, "anlaşılmayan kelimeyi video sözlüğüne eşler"),
     NetSpec("nexus-3d", "cls", "3d-kelime", 32, 256, "anlaşılmayan kelimeyi 3B sözlüğüne eşler"),
     NetSpec("nexus-musix", "lm", "musix", 512, 8, "makam, usul ve güfteli Türkçe şarkı notası besteler"),
+    NetSpec("nexus-foto", "lm", "foto", 1048, 8, "Türkçe istemden 32×32 fotoğraf üretir (CIFAR-10/100)"),
 )}
+
+# Metin değil görüntü yazan dil modelleri (`/sinir yaz` bunlarda anlamsız olur)
+IMAGE_DATA = ("foto",)
 
 # Metin taslağı (define / code_draft) üretebilen dil modelleri
 TEXT_DATA = ("wiki", "wiki-giris")
@@ -222,7 +228,7 @@ def code_draft(model_key: str, request: str, max_chars: int = 700) -> Optional[s
 def continue_text(model_key: str, prompt: str, max_chars: int = 400) -> Optional[str]:
     """`/sinir yaz <metin>`: metnin devamı (yalnızca dil modelleri)."""
     spec = NETS.get(model_key)
-    if spec is None or spec.kind != "lm":
+    if spec is None or spec.kind != "lm" or spec.data in IMAGE_DATA:
         return None
     net = get(model_key)
     if net is None or not prompt.strip():
