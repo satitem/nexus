@@ -189,7 +189,9 @@ class NexusHandler(BaseHTTPRequestHandler):
             self._send_json(result)
         elif path == "/api/chat-all":
             message = str(data.get("message", ""))
-            results = [run_model(m.key, message) for m in M.MODELS]
+            # Yalnız sohbet modelleri (nexus-video / nexus-3d her mesajda dosya üretirdi)
+            chat = M.chat_models() if hasattr(M, "chat_models") else M.MODELS
+            results = [run_model(m.key, message) for m in chat]
             self._send_json({"message": message, "results": results})
         elif path == "/api/morph":
             word = str(data.get("word", "")).strip()

@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-import threading
 import webbrowser
 from pathlib import Path
 from typing import List, Optional
@@ -76,26 +75,6 @@ def open_path(path: str) -> bool:
         return bool(webbrowser.open(p.resolve().as_uri()))
     except Exception:
         return False
-
-
-def start_web_ui(host: str = "127.0.0.1", port: int = 8000, open_browser: bool = True) -> Optional[str]:
-    """Web arayüzünü arka planda başlatır; adresini döndürür."""
-    try:
-        from . import webui
-    except Exception as exc:
-        ui.console.print(f"[red]Web arayüzü yüklenemedi:[/red] {exc}")
-        return None
-    try:
-        server = webui.make_server(host, port)
-    except OSError as exc:
-        ui.console.print(f"[red]{host}:{port} açılamadı:[/red] {exc}")
-        return None
-    t = threading.Thread(target=server.serve_forever, name="nexus-web", daemon=True)
-    t.start()
-    url = f"http://{'127.0.0.1' if host in ('0.0.0.0', '') else host}:{server.server_address[1]}/"
-    if open_browser:
-        webbrowser.open(url)
-    return url
 
 
 # ---------------------------------------------------------------------- komutlar
@@ -213,10 +192,6 @@ def handle_command(text: str, engine: AnswerEngine, model: M.NexusModel, prompt)
             else:
                 reply = vc.handle(f"{rest} kelimesi sözlükte var mı", engine.state)
             ui.show_reply(reply or Reply(f"`{rest}` için sözlük bilgisi bulunamadı.", source="vocab"))
-    elif cmd == "/arayuz":
-        url = start_web_ui()
-        if url:
-            ui.console.print(f"[green]Web arayüzü:[/green] {url}  [dim](nexus kapanınca durur)[/dim]")
     else:
         ui.console.print(f"[yellow]Bilinmeyen komut: {cmd} — /help yazın[/yellow]")
     return None
@@ -307,10 +282,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--mp4", action="store_true", help="--video için ffmpeg varsa MP4 de üret")
     p.add_argument("--3d", dest="model3d", metavar="ISTEK", help="3B model üret (nexus-3d) ve çık")
     p.add_argument("--sayfa", metavar="ISTEK", help="web sayfası üret ve çık")
-    p.add_argument("--web", action="store_true", help="web arayüzünü başlat")
-    p.add_argument("--host", default="127.0.0.1", help="--web için adres (varsayılan 127.0.0.1)")
-    p.add_argument("--port", type=int, default=8000, help="--web için port (varsayılan 8000)")
-    p.add_argument("--no-browser", action="store_true", help="--web: tarayıcıyı açma")
     p.add_argument("--offline", action="store_true", help="web erişimini tamamen kapat")
     p.add_argument("--cikti", metavar="KLASOR", help="üretilen dosyaların klasörü (NEXUS_OUT)")
     p.add_argument("-v", "--version", action="version", version=f"nexus {__version__}")
@@ -342,10 +313,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _one_shot("nexus-core", "webgen.force", "webgen", args.sayfa)
     if args.kod:
         return _one_shot("nexus-code", None, None, args.kod)
-    if args.web:
-        from . import webui
-        return webui.main(["--host", args.host, "--port", str(args.port)]
-                          + (["--no-browser"] if args.no_browser else []))
 
     ui.show_logo()
     model = M.get_model(args.model) if args.model else None

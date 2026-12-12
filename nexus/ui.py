@@ -37,7 +37,6 @@ COMMANDS = {
     "/web": "Webde arar: /web python list comprehension · /web ac | kapat | durum",
     "/oku": "Bir web sayfasını okuyup özetler: /oku https://ornek.com (/read)",
     "/sozluk": "60.000 kelimelik sözlükte arar: /sozluk kitap (/vocab)",
-    "/arayuz": "Web arayüzünü bu bilgisayarda başlatıp tarayıcıda açar (/ui)",
     "/morph": "Kelimeyi kök + eklerine ayırır  (örn: /morph evlendirecekler)",
     "/models": "Modelleri listeler ve model değiştirir (6 model)",
     "/clear": "Ekranı ve sohbet geçmişini temizler",
@@ -46,7 +45,7 @@ COMMANDS = {
 }
 
 ALIASES = {"/run": "/calistir", "/langs": "/diller", "/page": "/sayfa", "/open": "/ac",
-           "/read": "/oku", "/vocab": "/sozluk", "/ui": "/arayuz", "/quit": "/exit",
+           "/read": "/oku", "/vocab": "/sozluk", "/quit": "/exit",
            "/yardim": "/help", "/modeller": "/models", "/temizle": "/clear", "/cikis": "/exit"}
 
 
