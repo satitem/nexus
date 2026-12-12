@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """tools/sinir_egit.py — nexus'un sinir ağlarını sıfırdan eğitir (JAX: TPU, GPU ya da CPU).
 
-Her nexus modelinin kendi ağı vardır (nexus/neural/__init__.py · NETS): dört karakter düzeyinde
-dil modeli (mini, core, deep, code) ve iki kelime sınıflandırıcı (video, 3d). Hepsi ~10,8 milyon
+Her nexus modelinin kendi ağı vardır (nexus/neural/__init__.py · NETS): beş karakter düzeyinde
+dil modeli (mini, core, deep, code, musix) ve iki kelime sınıflandırıcı (video, 3d). Hepsi ~10,8 milyon
 parametre (d=384, 6 katman, 6 baş). Hiçbir hazır ağırlık kullanılmaz; başlangıç rastgeledir.
+
+Ezber koruması: veri klasöründe `<veri>-sinama.txt` varsa (ör. musix-sinama.txt; eğitimde hiç
+görülmeyen eserler) her `--sinama-adim` adımda sınama kaybı ölçülür ve `<model>.npz` olarak
+yalnızca sınamada EN İYİ ağırlıklar yazılır. Böylece hedef adım ezber noktasını çok aşsa da
+nexus'un kullandığı ağ bozulmaz (denetim noktası yine son adımdan devam eder). Verisi olmayan
+ağlar atlanır.
 
 Hız için:
   * her model ayrı bir hızlandırıcı çekirdeğine yerleşir (TPU v5e-8: 8 çekirdek -> 6 ağ aynı anda)
@@ -264,6 +270,32 @@ def make_chunk(cfg: dict, dtype_name: str, K: int):
     return jax.jit(chunk, donate_argnums=(0,))
 
 
+def val_windows(val: np.ndarray, ctx: int, n: int = 256) -> Tuple[np.ndarray, np.ndarray]:
+    """Sınama metninden eşit aralıklı, sabit pencereler (her ölçümde aynı)."""
+    span = int(val.shape[0]) - ctx - 1
+    if span <= 0:
+        return np.zeros((0, ctx), np.int32), np.zeros((0, ctx), np.int32)
+    n = max(1, min(n, span // max(1, ctx // 2)))
+    starts = np.linspace(0, span, n).astype(np.int64)
+    seq = np.stack([val[s:s + ctx + 1] for s in starts]).astype(np.int32)
+    return seq[:, :-1], seq[:, 1:]
+
+
+def make_eval(cfg: dict, dtype_name: str):
+    """Sınama kaybı: eval(P, x, y) -> maskeli ortalama karakter kaybı (yalnızca dil modelleri)."""
+    import jax
+    import jax.numpy as jnp
+    forward = make_forward(cfg, dtype_name)
+
+    def ev(P, x, y):
+        logp = jax.nn.log_softmax(forward(P, x).astype(jnp.float32), axis=-1)
+        nll = -jnp.take_along_axis(logp, y[..., None], axis=-1)[..., 0]
+        m = (y != 0).astype(jnp.float32)
+        return (nll * m).sum(), m.sum()
+
+    return jax.jit(ev)
+
+
 # ------------------------------------------------------------------ denetim noktası
 def save_ckpt(path: Path, cfg: dict, state_np: dict) -> None:
     arrs = {"config": config_bytes(cfg), "step": np.asarray(state_np["step"], np.int64),
@@ -327,6 +359,13 @@ class Run:
         self.last_loss: Optional[float] = None
         self.t_last, self.s_last = time.time(), self.step
         self.rate = 0.0
+        self.val = None                     # (x, y) sınama pencereleri (cihazda) ya da None
+        self.eval_fn = None
+        self.last_eval = self.step
+        self.best_val = cfg.get("best_val")
+        self.best_params = None             # yazılmayı bekleyen en iyi ağırlıklar (numpy)
+        self.best_step = int(cfg.get("best_step", 0))
+        self.best_written = time.time()
 
     def fn(self, k: int, dtype: str):
         if k not in self.fns:
@@ -354,11 +393,14 @@ def prepare(key: str, a, resume_dirs: List[str], arch: dict) -> Tuple[dict, dict
         vocab = old_cfg["vocab"] if old_cfg else build_vocab(src)
         data = encode_text(src, vocab, int(a.max_mb * 1e6) if a.max_mb else 0)
         extra = {}
+        vsrc = veri / f"{spec.data}-sinama.txt"
+        val = encode_text(vsrc, vocab) if vsrc.is_file() and vsrc.stat().st_size > spec.ctx * 4 else None
     else:
         src = veri / f"{spec.data}.tsv"
         X, Y, vocab, labels = load_words(src, spec.ctx, old_cfg["vocab"] if old_cfg else None,
                                          old_cfg["labels"] if old_cfg else None)
         data = (X, Y)
+        val = None
         extra = {"labels": labels}
     if old_cfg:
         cfg = dict(old_cfg)
@@ -386,8 +428,11 @@ def prepare(key: str, a, resume_dirs: List[str], arch: dict) -> Tuple[dict, dict
     else:
         n = int(data[0].shape[0])
     cfg["n_params"] = n_params(state["p"])
+    if val is not None:
+        cfg["_val"] = val
     print(f"[{key}] {spec.kind} · {cfg['n_params']:,} parametre · veri {n:,} "
-          f"{'karakter' if spec.kind == 'lm' else 'örnek'} · sözlük {len(cfg['vocab'])}", flush=True)
+          f"{'karakter' if spec.kind == 'lm' else 'örnek'} · sözlük {len(cfg['vocab'])}"
+          + (f" · sınama {int(val.shape[0]):,} karakter" if val is not None else ""), flush=True)
     return cfg, state, data
 
 
@@ -405,6 +450,8 @@ def main(argv=None) -> int:
     ap.add_argument("--sifirdan", action="store_true", help="denetim noktalarını yok say")
     ap.add_argument("--max-mb", type=float, default=0, help="dil modeli verisini kısalt (milyon karakter)")
     ap.add_argument("--kucuk", action="store_true", help="küçük mimari (yerel deneme)")
+    ap.add_argument("--sinama-adim", type=int, default=2000,
+                    help="sınama verisi olan ağlarda kaç adımda bir sınama kaybı ölçülür")
     ap.add_argument("--lr", type=float, default=0, help="en yüksek öğrenme hızı (0 = varsayılan)")
     ap.add_argument("--tur", choices=("oto", "f32", "bf16"), default="oto",
                     help="matris çarpımı türü (oto: TPU'da bf16, diğerlerinde f32)")
@@ -420,6 +467,11 @@ def main(argv=None) -> int:
     ckpt_dir.mkdir(parents=True, exist_ok=True)
     arch = TINY if a.kucuk else ARCH
     keys = [k.strip() for k in a.modeller.split(",") if k.strip() in NETS]
+    veri = Path(a.veri)
+    missing = [k for k in keys if not any((veri / (NETS[k].data + ext)).is_file() for ext in (".txt", ".tsv"))]
+    for k in missing:
+        print(f"[{k}] eğitim verisi yok ({NETS[k].data}); atlandı", flush=True)
+    keys = [k for k in keys if k not in missing]
     print(f"JAX {jax.__version__} · {backend} · {len(devices)} çekirdek · {dtype} · parça {K} · "
           f"hedef {a.adim:,} adım · süre {a.sure_saat} sa", flush=True)
 
@@ -430,7 +482,13 @@ def main(argv=None) -> int:
         state = jax.device_put({**state_np, "step": np.int32(state_np["step"]),
                                 "key": np.asarray(state_np["key"], np.uint32)}, dev)
         data = jax.device_put(data_np, dev)
-        runs.append(Run(key, cfg, state, data, dev, ckpt_dir, out_dir))
+        r = Run(key, cfg, state, data, dev, ckpt_dir, out_dir)
+        if cfg.get("_val") is not None:
+            vx, vy = val_windows(cfg.pop("_val"), cfg["ctx"])
+            if vx.shape[0]:
+                r.val = (jax.device_put(vx, dev), jax.device_put(vy, dev))
+                r.eval_fn = make_eval(cfg, dtype)
+        runs.append(r)
 
     log_path = out_dir / "gunluk.csv"
     new_log = not log_path.exists()
@@ -438,14 +496,56 @@ def main(argv=None) -> int:
     if new_log:
         logf.write("zaman,model,adim,kayip,adim_sn\n")
 
+    def clean_cfg(r: Run) -> dict:
+        cfg = {k: v for k, v in r.cfg.items() if not k.startswith("_")}
+        if r.best_val is not None:
+            cfg["best_val"], cfg["best_step"] = round(float(r.best_val), 5), int(r.best_step)
+        return cfg
+
+    def write_best(r: Run) -> None:
+        if r.best_params is None:
+            return
+        cfg = clean_cfg(r)
+        cfg["val_loss"] = round(float(r.best_val), 4)
+        export(r.out_path, cfg, r.best_params, r.best_step, r.best_val)
+        r.best_params = None
+        r.best_written = time.time()
+
+    def evaluate(r: Run) -> None:
+        """Sınama kaybını ölçer; iyileştiyse ağırlıkları en iyi olarak saklar (ezber koruması)."""
+        import jax
+        x, y = r.val
+        bs = max(8, r.cfg["batch"] * 4)
+        tot = cnt = 0.0
+        for i in range(0, int(x.shape[0]), bs):
+            a_, b_ = r.eval_fn(r.state["p"], x[i:i + bs], y[i:i + bs])
+            tot += float(a_)
+            cnt += float(b_)
+        v = tot / max(cnt, 1.0)
+        r.last_eval = r.step
+        better = r.best_val is None or v < r.best_val
+        if better:
+            r.best_val, r.best_step = v, r.step
+            r.best_params = jax.device_get(r.state["p"])
+        print(f"  {r.key:12s} sınama kaybı {v:.4f}  (en iyi {r.best_val:.4f} @ {r.best_step:,})"
+              + ("  *" if better else ""), flush=True)
+        logf.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},{r.key}/sinama,{r.step},{v:.5f},\n")
+        if better and time.time() - r.best_written >= 120:
+            write_best(r)
+
     def save_all(final: bool = False) -> None:
         for r in runs:
+            if r.val is not None and r.step > r.last_eval:
+                evaluate(r)
             snap = r.snapshot()
-            cfg = {k: v for k, v in r.cfg.items() if not k.startswith("_")}
+            cfg = clean_cfg(r)
             snap_np = {"p": snap["p"], "m": snap["m"], "v": snap["v"], "step": int(snap["step"]),
                        "key": np.asarray(snap["key"])}
             save_ckpt(r.ckpt_path, cfg, snap_np)
-            export(r.out_path, cfg, snap["p"], int(snap["step"]), r.last_loss)
+            if r.val is not None:
+                write_best(r)                       # yalnızca sınamada en iyi ağırlıklar dışa aktarılır
+            else:
+                export(r.out_path, cfg, snap["p"], int(snap["step"]), r.last_loss)
         print(f"{'son kayıt' if final else 'kayıt'}: {out_dir}", flush=True)
 
     t0 = time.time()
@@ -462,6 +562,8 @@ def main(argv=None) -> int:
             r.pending.append(loss)
             if len(r.pending) > 4:
                 r.drain(4)
+            if r.val is not None and r.step - r.last_eval >= a.sinama_adim:
+                evaluate(r)
         now = time.time()
         if now - last_log >= a.log_saniye or not [r for r in runs if r.step < a.adim]:
             for r in runs:
