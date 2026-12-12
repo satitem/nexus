@@ -224,7 +224,14 @@ def make_chunk(cfg: dict, dtype_name: str, K: int):
             return (nll * m).sum() / jnp.maximum(m.sum(), 1.0)
         return nll.mean()
 
+    rec = int(cfg.get("rec") or 0)
+
     def sample(key, data):
+        if kind == "lm" and rec:                    # sabit uzunluklu kayıtlar: pencere kayıt başında
+            idx = jax.random.randint(key, (B,), 0, data.shape[0] // rec)
+            starts = idx * rec
+            seq = jax.vmap(lambda s: jax.lax.dynamic_slice(data, (s,), (T + 1,)))(starts).astype(jnp.int32)
+            return seq[:, :-1], seq[:, 1:]
         if kind == "lm":
             starts = jax.random.randint(key, (B,), 0, data.shape[0] - T - 1)
             seq = jax.vmap(lambda s: jax.lax.dynamic_slice(data, (s,), (T + 1,)))(starts).astype(jnp.int32)
@@ -270,8 +277,16 @@ def make_chunk(cfg: dict, dtype_name: str, K: int):
     return jax.jit(chunk, donate_argnums=(0,))
 
 
-def val_windows(val: np.ndarray, ctx: int, n: int = 256) -> Tuple[np.ndarray, np.ndarray]:
-    """Sınama metninden eşit aralıklı, sabit pencereler (her ölçümde aynı)."""
+def val_windows(val: np.ndarray, ctx: int, n: int = 256, rec: int = 0) -> Tuple[np.ndarray, np.ndarray]:
+    """Sınama metninden eşit aralıklı, sabit pencereler (her ölçümde aynı).
+    `rec` verilirse (sabit uzunluklu kayıtlar) pencereler kayıt başlarından alınır."""
+    if rec:
+        k = int(val.shape[0]) // rec
+        if k <= 0 or ctx + 1 > rec:
+            return np.zeros((0, ctx), np.int32), np.zeros((0, ctx), np.int32)
+        starts = np.unique(np.linspace(0, k - 1, min(n, k)).astype(np.int64)) * rec
+        seq = np.stack([val[s:s + ctx + 1] for s in starts]).astype(np.int32)
+        return seq[:, :-1], seq[:, 1:]
     span = int(val.shape[0]) - ctx - 1
     if span <= 0:
         return np.zeros((0, ctx), np.int32), np.zeros((0, ctx), np.int32)
@@ -395,6 +410,11 @@ def prepare(key: str, a, resume_dirs: List[str], arch: dict) -> Tuple[dict, dict
         extra = {}
         vsrc = veri / f"{spec.data}-sinama.txt"
         val = encode_text(vsrc, vocab) if vsrc.is_file() and vsrc.stat().st_size > spec.ctx * 4 else None
+        meta = veri / f"{spec.data}-ag.json"      # veriye özgü ağ ayarları (ör. nexus-foto: kayıt boyu, palet)
+        if meta.is_file() and not old_cfg:
+            extra.update(json.loads(meta.read_text(encoding="utf-8")))
+            if extra.get("rec") and int(extra["rec"]) != spec.ctx + 1:
+                raise SystemExit(f"[{key}] {meta.name}: rec {extra['rec']} ≠ bağlam+1 ({spec.ctx + 1})")
     else:
         src = veri / f"{spec.data}.tsv"
         X, Y, vocab, labels = load_words(src, spec.ctx, old_cfg["vocab"] if old_cfg else None,
@@ -484,7 +504,7 @@ def main(argv=None) -> int:
         data = jax.device_put(data_np, dev)
         r = Run(key, cfg, state, data, dev, ckpt_dir, out_dir)
         if cfg.get("_val") is not None:
-            vx, vy = val_windows(cfg.pop("_val"), cfg["ctx"])
+            vx, vy = val_windows(cfg.pop("_val"), cfg["ctx"], rec=int(cfg.get("rec") or 0))
             if vx.shape[0]:
                 r.val = (jax.device_put(vx, dev), jax.device_put(vy, dev))
                 r.eval_fn = make_eval(cfg, dtype)

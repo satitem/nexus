@@ -125,6 +125,12 @@ class Run:
     def batch(self):
         import torch
         B, T = self.cfg["batch"], self.cfg["ctx"]
+        rec = int(self.cfg.get("rec") or 0)
+        if self.lm and rec:                         # sabit uzunluklu kayıtlar (nexus-foto)
+            starts = torch.randint(0, self.n // rec, (B,), device=self.device, generator=self.gen) * rec
+            idx = starts[:, None] + torch.arange(T + 1, device=self.device)[None, :]
+            seq = self.data[idx].long()
+            return seq[:, :-1], seq[:, 1:]
         if self.lm:
             starts = torch.randint(0, self.n - T - 1, (B,), device=self.device, generator=self.gen)
             idx = starts[:, None] + torch.arange(T + 1, device=self.device)[None, :]
