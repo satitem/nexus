@@ -479,8 +479,12 @@ class Mountains(Element):
                 back = []
                 for i in range(len(pts) - 1, -1, -1):
                     x, y = pts[i]
+                    if y >= line:
+                        # kar çizgisinin altında: şerit kalınlığı sıfır (vadide beyaz çizgi oluşmasın)
+                        back.append((x, line))
+                        continue
                     jag = 0.012 * _sin(x * 90 + k)
-                    back.append((x, max(min(y, line), min(y + 0.03, line + jag))))
+                    back.append((x, max(y, min(y + 0.03, line + jag))))
                 poly = [(c.X(x, depth), c.Y(y)) for x, y in snow + back]
                 cv.poly(poly, mix(c.lit((236, 240, 248), 1.1), far, 0.3 - 0.1 * k), 0.95)
             # sis bandı
