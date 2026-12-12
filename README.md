@@ -15,6 +15,28 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
  ╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝
 ```
 
+## 1.6.0'da neler yeni?
+
+- **Her modelin kendi sinir ağı — sıfırdan:** altı modelin her biri için ~10,8 milyon parametreli
+  küçük bir Transformer (d=384, 6 katman, 6 dikkat başı). Hazır ağırlık, dış model ya da API yok:
+  mimari, veri hazırlama ve eğitim kodu bu depoda; ağlar rastgele başlangıçtan eğitilir.
+
+  | Model | Ağ | Ne zaman devreye girer |
+  |---|---|---|
+  | nexus-mini / core / deep | karakter dil modeli (Türkçe Vikipedi; deep 512 karakter bağlam) | kayıtlı tanımı olmayan "X nedir" sorusunda işaretli taslak |
+  | nexus-code | karakter dil modeli (kaynak kod + 35 dil örneği) | şablonu olmayan kod isteğinde işaretli kod taslağı |
+  | nexus-video / nexus-3d | kelime sınıflandırıcı (kendi sözlüklerinden üretilen hatalı/ekli kelimeler) | anlaşılmayan kelimeyi sözlüğe eşler ("kırmzı kübü" → kırmızı küp) |
+
+  Eğitim: Kaggle TPU defteri `kaggle/nexus_sinir_egitim.ipynb` (her ağ için 10.000.000 adım hedefi,
+  oturum dolunca kaydeder, sonraki sürümde kaldığı yerden devam eder) ya da
+  `python tools/sinir_veri.py` + `python tools/sinir_egit.py` (JAX). Çıkarım yalnızca numpy ister
+  (`pip install numpy`). Ağırlıklar (`<model>.npz`, her biri ~22 MB) depoda değildir:
+  `~/.nexus/sinir/` klasörüne (ya da `NEXUS_SINIR`) konur; yoksa nexus yalnızca kurallarla çalışır.
+  Komutlar: `/sinir` (durum), `/sinir yaz <metin>`, `/sinir eşle <kelimeler>`.
+  **Dürüst not:** bu boyuttaki karakter düzeyinde ağlar akıcı görünen ama yanlış olabilen metin
+  üretir. nexus ağ çıktısını her zaman parametre ve adım sayısıyla işaretler ve yalnızca kurallar
+  cevapsız kalınca kullanır; kurallarla verilen cevaplar değişmez.
+
 ## 1.5.0'da neler yeni?
 
 - **Sohbet modelleri 0.2:** nexus-mini, nexus-core, nexus-code, nexus-deep artık 0.2 (nexus-video ve
@@ -99,6 +121,7 @@ USB'den: `terminal.bat` (çıktılar USB'deki `ciktilar` klasörüne yazılır).
 | `/sozluk <kelime>` | Sözlükte arar (60 bin temel + 500 bin ek kelime + 5 milyon çekim biçimi), yazım önerir |
 | `/viki <konu>` | Yerel Türkçe Vikipedi'de arar (internetsiz) |
 | `/morph <kelime>` | Kelimeyi kök + eklerine ayırır |
+| `/sinir` · `/sinir yaz <metin>` · `/sinir eşle <kelimeler>` | Sinir ağlarının durumu · dil modeliyle devam yazdırma · video/3B ağıyla kelime eşleme |
 | `/models` | Model değiştirir (6 model) |
 | `/clear` · `/help` · `/exit` | Temizle · yardım · çıkış |
 
@@ -196,11 +219,13 @@ adresleri (127.0.0.1, 192.168.x.x ...) `/oku` ile açılmaz. `/web off`, `--no-w
 ## Testler
 
 ```bash
-python -B -m unittest discover -s tests -t .     # 427 birim testi
+python -B -m unittest discover -s tests -t .     # 439 birim testi
 python -B tools/test_langs.py                     # 35 dilin programlarını kurulu derleyicilerle çalıştırır
 python -B tools/build_vocab.py --report          # 60.000 kelimelik sözlüğü yerel kaynaklardan yeniden üretir
 python -B tools/build_lexicon.py                  # 500.000 kelimelik ek sözlüğü (Vosk + Vikipedi) yeniden üretir
 python -B tools/build_forms.py                    # 5.000.000 çekim biçimini tam sayar, yazar ve yeniden sayarak doğrular
+python -B tools/sinir_veri.py --cikti sv --db yerel_veri/vikipedi.db   # sinir ağı eğitim verisi
+python -B tools/sinir_egit.py --veri sv --cikti so --kucuk --adim 300  # küçük yerel eğitim denemesi (JAX)
 ```
 
 Windows'ta Türkçe konsol için `PYTHONUTF8=1` önerilir (`terminal.bat` bunu ayarlar).
@@ -234,8 +259,16 @@ Gereksinim: Python 3.8+. Terminal arayüzü için `rich`, `prompt_toolkit`, `pyg
 Vikipedi'yi kurar ve `sor("...")` + etkileşimli sohbet verir. Kaggle'da *Settings → Internet: On* gerekir.
 Defter `python tools/make_kaggle_notebook.py` ile yeniden üretilir.
 
-**TPU/GPU notu:** nexus kural tabanlıdır (sinir ağı, tensör yok); TPU ya da GPU onu hızlandırmaz, her
-durumda işlemcide çalışır. *Accelerator: None* önerilir; TPU seçilirse TPU boşta kalır ve kota harcanır.
+**TPU/GPU notu:** sohbet defteri işlemcide çalışır (*Accelerator: None* yeterli). TPU, sinir ağlarını
+**eğitmek** içindir:
+
+[![Kaggle'da aç](https://kaggle.com/static/images/open-in-kaggle.svg)](https://kaggle.com/kernels/welcome?src=https://github.com/satitem/nexus/blob/main/kaggle/nexus_sinir_egitim.ipynb)
+
+`kaggle/nexus_sinir_egitim.ipynb`: *Accelerator: TPU v5e-8*, *Internet: On*, sonra *Save Version →
+Save & Run All*. Türkçe Vikipedi dökümünü indirip veriyi hazırlar, altı ağı TPU'nun ayrı
+çekirdeklerinde aynı anda eğitir, süre dolmadan `nexus-sinir/*.npz` + `nexus-sinir.zip` olarak
+kaydeder. 10.000.000 adıma bir oturumda ulaşılmazsa önceki sürümün çıktısını *Add Input* ile ekleyip
+yeniden çalıştır; kaldığı yerden devam eder.
 
 ## Lisans
 **CC0 1.0 Universal — "No Rights Reserved"** (kamu malı): nexus'un kodunu istediğin gibi

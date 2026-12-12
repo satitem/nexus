@@ -1,10 +1,12 @@
-"""tools/make_kaggle_notebook.py — nexus'u Kaggle'da çalıştıran defteri (kaggle/nexus_kaggle.ipynb) üretir.
+"""tools/make_kaggle_notebook.py — nexus'un iki Kaggle defterini üretir.
 
     python tools/make_kaggle_notebook.py
 
-Defter: ortamı gösterir (CPU/GPU/TPU), nexus'u GitHub'dan indirir, isteğe bağlı testleri ve yerel
-Vikipedi kurulumunu çalıştırır, `sor("...")` yardımcısı ve etkileşimli sohbet döngüsü verir.
-nexus kural tabanlıdır (sinir ağı yok): TPU/GPU'yu kullanmaz, işlemcide çalışır.
+kaggle/nexus_kaggle.ipynb        nexus'u çalıştırır: ortam, GitHub'dan indirme, testler, yerel Vikipedi,
+                                 `sor("...")` yardımcısı, etkileşimli sohbet. İşlemci yeterli.
+kaggle/nexus_sinir_egitim.ipynb  her modelin sinir ağını sıfırdan eğitir (JAX; TPU v5e-8 önerilir):
+                                 veri hazırlama, 10.000.000 adım hedefi, süre dolunca kaydet,
+                                 önceki sürümün çıktısından kaldığı yerden devam.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "kaggle" / "nexus_kaggle.ipynb"
+OUT_TRAIN = ROOT / "kaggle" / "nexus_sinir_egitim.ipynb"
 
 MD_INTRO = """# nexus — Kaggle'da çalıştır
 
@@ -23,11 +26,11 @@ MD_INTRO = """# nexus — Kaggle'da çalıştır
 **Önce şu ayar:** sağ panel → *Settings* → **Internet: On** (nexus GitHub'dan indirilir;
 Kaggle bunun için telefon doğrulaması ister).
 
-**Hızlandırıcı (Accelerator) hakkında dürüst not:** nexus kural tabanlıdır — sinir ağı ve tensör
-hesabı yoktur. TPU ve GPU yalnızca sinir ağı hesabını hızlandırır; nexus'u "TPU'nun içine" koymak
-mümkün değildir. *Accelerator: None* önerilir. TPU seçilirse de çalışır (TPU makinesinin işlemcisinde),
-ama TPU boşta kalır ve haftalık TPU kotan harcanır. TPU makinesinin tek faydası çok çekirdekli
-işlemcisidir: aşağıdaki **yerel Vikipedi kurulumu** orada daha hızlı biter.
+**Hızlandırıcı (Accelerator):** bu defter için *None* yeterli. nexus'un asıl motoru kural tabanlıdır;
+modellerin küçük sinir ağları (~10,8 M parametre) cevap verirken numpy ile işlemcide çalışır. TPU,
+ağları **eğitmek** içindir: bunun için `nexus_sinir_egitim.ipynb` defterini kullan. Eğitilmiş ağları
+burada kullanmak için o defterin çıktısını *Add Input* ile ekle — `nexus-sinir/` klasörü kendiliğinden
+bulunur (`sor("/sinir")` durumu gösterir).
 
 Hücreleri sırayla çalıştır (*Run All* de olur; sohbet döngüsü yalnız etkileşimli oturumda soru sorar).
 """
@@ -47,7 +50,7 @@ TPU = bool(os.environ.get("TPU_NAME") or os.environ.get("TPU_ACCELERATOR_TYPE")
 GPU = shutil.which("nvidia-smi") is not None
 print("Hızlandırıcı:", "TPU" if TPU else ("GPU" if GPU else "yok (yalnız CPU)"))
 if TPU or GPU:
-    print("Not: nexus kural tabanlıdır (sinir ağı yok); hızlandırıcıyı kullanmaz, işlemcide çalışır.")
+    print("Not: bu defter hızlandırıcıyı kullanmaz (cevaplar işlemcide). Eğitim için: nexus_sinir_egitim.ipynb")
 '''
 
 C_INSTALL = r'''# 2) nexus'u indir ve yükle
@@ -70,6 +73,14 @@ if HEDEF not in sys.path:
     sys.path.insert(0, HEDEF)
 os.environ.setdefault("PYTHONUTF8", "1")
 os.environ["NEXUS_OUT"] = os.path.join(CALISMA, "nexus-ciktilar")   # video, 3D, web, kod çıktıları
+
+# Eğitilmiş sinir ağları: eğitim defterinin çıktısı girdi olarak eklendiyse onu kullan
+import glob
+for npz in sorted(glob.glob("/kaggle/input/**/nexus-sinir/nexus-*.npz", recursive=True)):
+    os.environ["NEXUS_SINIR"] = os.path.dirname(npz)
+if os.environ.get("NEXUS_SINIR"):
+    print("Sinir ağları:", os.environ["NEXUS_SINIR"])
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "numpy"], check=False)
 
 import nexus
 print("nexus", nexus.__version__, "hazır →", os.path.dirname(nexus.__file__))
@@ -167,6 +178,9 @@ while True:
         break
     if s.lower() in ("çık", "cik", "exit", "quit", "/cikis"):
         break
+    if s in ("/models", "/modeller"):
+        print("Modeller:", " · ".join(m.display for m in MODELS), "— değiştirmek için: /model nexus-code")
+        continue
     if s.startswith("/model "):
         yeni = get_model(s.split(None, 1)[1])
         if yeni:
@@ -187,6 +201,137 @@ else:
 '''
 
 
+T_INTRO = """# nexus — sinir ağlarını sıfırdan eğit (TPU)
+
+nexus'un altı modelinin her birinin kendi küçük sinir ağı var (~10,8 milyon parametre, d=384, 6 katman).
+Hazır ağırlık yok: bu defter ağları **rastgele başlangıçtan** eğitir.
+
+| Model | Ağ | Eğitim verisi |
+|---|---|---|
+| nexus-mini | karakter dil modeli (256 bağlam) | Türkçe Vikipedi madde girişleri |
+| nexus-core | karakter dil modeli (256 bağlam) | Türkçe Vikipedi |
+| nexus-deep | karakter dil modeli (512 bağlam) | Türkçe Vikipedi |
+| nexus-code | karakter dil modeli (256 bağlam) | bu makinedeki Python kaynakları + nexus'un 35 dil örneği |
+| nexus-video | kelime sınıflandırıcı | nexus-video sözlüğünden üretilen yazım hatalı/ekli kelimeler |
+| nexus-3d | kelime sınıflandırıcı | nexus-3d sözlüğünden üretilen yazım hatalı/ekli kelimeler |
+
+**Ayarlar (sağ panel → Settings):** *Accelerator:* **TPU v5e-8** · *Internet:* **On**.
+Altı ağ TPU'nun ayrı çekirdeklerinde aynı anda eğitilir.
+
+**Arka planda çalıştır:** *Save Version → Save & Run All (Commit)*. Oturum süresi (TPU'da 9 saat)
+dolmadan ağlar kaydedilir. Hedef: her ağ için **10.000.000 adım**; bitmezse
+**kaldığı yerden devam:** yeni sürümde *Add Input → Your Work →* bu defterin önceki sürümü
+seçilip yeniden *Save & Run All*. Denetim noktaları kendiliğinden bulunur.
+
+**Çıktı:** `/kaggle/working/nexus-sinir/<model>.npz` (+ `nexus-sinir.zip`). Kendi bilgisayarında
+kullanmak için bu dosyaları `~/.nexus/sinir/` klasörüne koy (ya da `NEXUS_SINIR` ortam
+değişkeniyle göster); nexus'ta `/sinir` durumu gösterir. Ağırlık yoksa nexus yalnızca kurallarla çalışır.
+"""
+
+T_ENV = r'''# 1) Ortam: JAX ve hızlandırıcı
+import os, subprocess, sys, time
+T0 = time.time()
+try:
+    import jax
+except Exception:
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "jax"], check=False)
+    import jax
+print("JAX", jax.__version__, "·", jax.default_backend(), "·", len(jax.devices()), "çekirdek")
+print(jax.devices())
+OTURUM_SAAT = 9.0 if jax.default_backend() == "tpu" else 12.0
+if jax.default_backend() == "cpu":
+    print("UYARI: hızlandırıcı yok — eğitim işlemcide çok yavaş olur. Settings → Accelerator → TPU v5e-8")
+'''
+
+T_INSTALL = r'''# 2) nexus'u indir
+KAGGLE = os.path.isdir("/kaggle/working")
+CALISMA = "/kaggle/working" if KAGGLE else os.path.abspath(".")
+HEDEF = os.environ.get("NEXUS_KAYNAK") or os.path.join(CALISMA, "nexus-kaynak")
+REPO = "https://github.com/satitem/nexus.git"
+if not os.path.isdir(os.path.join(HEDEF, "nexus")):
+    r = subprocess.run(["git", "clone", "--depth", "1", REPO, HEDEF], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stderr[-800:])
+        raise SystemExit("İndirilemedi. Settings → Internet: On yapıp bu hücreyi tekrar çalıştır.")
+for p in (HEDEF, os.path.join(HEDEF, "tools")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+os.environ.setdefault("PYTHONUTF8", "1")
+import nexus
+print("nexus", nexus.__version__, "→", HEDEF)
+'''
+
+T_SETTINGS = r'''# 3) Ayarlar
+HEDEF_ADIM = 10_000_000          # her ağ için toplam eğitim adımı
+MODELLER = "nexus-mini,nexus-core,nexus-deep,nexus-code,nexus-video,nexus-3d"
+VERI = "/tmp/sinir-veri" if KAGGLE else os.path.join(CALISMA, "sinir-veri")   # büyük; çıktıya girmez
+CIKTI = os.path.join(CALISMA, "nexus-sinir")                                   # ağırlıklar + denetim noktaları
+DEVAM = ["/kaggle/input"] if os.path.isdir("/kaggle/input") else []            # önceki sürümün çıktısı
+WIKI_MB, GIRIS_MB, KOD_MB, KELIME_ORNEK = 600, 200, 300, 3_000_000
+os.makedirs(VERI, exist_ok=True)
+os.makedirs(CIKTI, exist_ok=True)
+'''
+
+T_DATA = r'''# 4) Eğitim verisi: Türkçe Vikipedi dökümü (~1 GB) + kod + video/3B kelime örnekleri
+import multiprocessing, urllib.request
+dump = os.path.join(VERI, "trwiki-latest-pages-articles.xml.bz2")
+gerekli = ["wiki.txt", "wiki-giris.txt", "kod.txt", "video-kelime.tsv", "3d-kelime.tsv"]
+if not all(os.path.exists(os.path.join(VERI, f)) for f in gerekli):
+    if not os.path.exists(dump):
+        url = "https://dumps.wikimedia.org/trwiki/latest/trwiki-latest-pages-articles.xml.bz2"
+        print("İndiriliyor:", url, flush=True)
+        req = urllib.request.Request(url, headers={"User-Agent": "nexus-kaggle/1.6"})
+        with urllib.request.urlopen(req) as r, open(dump + ".part", "wb") as f:
+            while True:
+                blok = r.read(1 << 22)
+                if not blok:
+                    break
+                f.write(blok)
+        os.replace(dump + ".part", dump)
+    import sinir_veri
+    sinir_veri.main(["--cikti", VERI, "--dump", dump, "--isci", str(max(2, multiprocessing.cpu_count() - 1)),
+                     "--wiki-mb", str(WIKI_MB), "--giris-mb", str(GIRIS_MB), "--kod-mb", str(KOD_MB),
+                     "--kelime-ornek", str(KELIME_ORNEK)])
+for f in gerekli:
+    print("%-18s %8.1f MB" % (f, os.path.getsize(os.path.join(VERI, f)) / 1e6))
+print("veri hazır · %.1f dk" % ((time.time() - T0) / 60))
+'''
+
+T_TRAIN = r'''# 5) Eğitim — oturum süresi dolmadan kaydeder (ilerleme her dakika yazılır)
+import sinir_egit
+kalan_saat = OTURUM_SAAT - (time.time() - T0) / 3600 - 0.45       # kayıt + çıktı yükleme payı
+print("Bu oturumdaki eğitim süresi: %.2f saat" % kalan_saat, flush=True)
+args = ["--veri", VERI, "--cikti", CIKTI, "--modeller", MODELLER, "--adim", str(HEDEF_ADIM),
+        "--sure-saat", "%.3f" % max(0.1, kalan_saat), "--kayit-dakika", "30"]
+for d in DEVAM:
+    args += ["--devam", d]
+sinir_egit.main(args)
+'''
+
+T_SUMMARY = r'''# 6) Sonuç: ağırlıklar, kısa deneme ve indirilecek zip
+import glob, shutil, zipfile
+os.environ["NEXUS_SINIR"] = CIKTI
+from nexus import neural
+neural.reset()
+from nexus.answer import AnswerEngine
+from nexus.models import get_model
+print(AnswerEngine(get_model("nexus-core")).answer("/sinir"))
+for m, soru in (("nexus-core", "/sinir yaz Ankara"), ("nexus-mini", "/sinir yaz İstanbul"),
+                ("nexus-deep", "/sinir yaz Türkiye"), ("nexus-code", "/sinir yaz def fibonacci(n):"),
+                ("nexus-3d", "/sinir eşle kırmzı kübü silndir"), ("nexus-video", "/sinir eşle gün batımnda teknee")):
+    print("\n=== %s · %s\n%s" % (m, soru, AnswerEngine(get_model(m)).answer(soru)[:900]))
+zip_yol = os.path.join(CALISMA, "nexus-sinir.zip")
+with zipfile.ZipFile(zip_yol, "w", zipfile.ZIP_STORED) as z:
+    for f in sorted(glob.glob(os.path.join(CIKTI, "nexus-*.npz"))):
+        z.write(f, os.path.basename(f))
+    if os.path.exists(os.path.join(CIKTI, "gunluk.csv")):
+        z.write(os.path.join(CIKTI, "gunluk.csv"), "gunluk.csv")
+print("\nİndir:", zip_yol, "%.1f MB" % (os.path.getsize(zip_yol) / 1e6))
+print("Kaynak klasörü çıktıya girmesin diye siliniyor:", HEDEF)
+shutil.rmtree(HEDEF, ignore_errors=True)
+'''
+
+
 def md(text: str) -> dict:
     return {"cell_type": "markdown", "metadata": {}, "source": text.splitlines(keepends=True)}
 
@@ -199,9 +344,14 @@ def code(text: str) -> dict:
 CODE_CELLS = [C_ENV, C_INSTALL, C_TEST, C_WIKI, C_HELPER, C_EXAMPLES, C_CHAT, C_ZIP]
 
 
-def build() -> dict:
+TRAIN_CELLS = [T_ENV, T_INSTALL, T_SETTINGS, T_DATA, T_TRAIN, T_SUMMARY]
+
+
+def build(train: bool = False) -> dict:
+    cells = [md(T_INTRO)] + [code(c) for c in TRAIN_CELLS] if train else \
+        [md(MD_INTRO)] + [code(c) for c in CODE_CELLS]
     return {
-        "cells": [md(MD_INTRO)] + [code(c) for c in CODE_CELLS],
+        "cells": cells,
         "metadata": {
             "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
             "language_info": {"name": "python"},
@@ -213,8 +363,9 @@ def build() -> dict:
 
 def main() -> int:
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_bytes((json.dumps(build(), ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
-    print("Defter:", OUT)
+    for path, train in ((OUT, False), (OUT_TRAIN, True)):
+        path.write_bytes((json.dumps(build(train), ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+        print("Defter:", path)
     return 0
 
 

@@ -4,7 +4,7 @@
 tüm dosyaları + dist-info (METADATA, WHEEL, entry_points.txt, RECORD) bir zip'e yazar.
 
     python tools/build_wheel.py                  # dist/nexus_ai-<sürüm>-py3-none-any.whl
-    python -m pip install --user --no-deps --no-index --force-reinstall dist/nexus_ai-1.5.0-py3-none-any.whl
+    python -m pip install --user --no-deps --no-index --force-reinstall dist/nexus_ai-1.6.0-py3-none-any.whl
 """
 
 from __future__ import annotations
