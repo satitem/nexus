@@ -36,7 +36,8 @@ COMMANDS = {
     "/ac": "Son üretilen dosyayı açar (sayfa, 3B görüntüleyici, video) (/open)",
     "/web": "Webde arar: /web <sorgu> · otomatik web katmanı: /web on | off · bağlantı: /web test",
     "/oku": "Bir web sayfasını okuyup özetler: /oku https://ornek.com (/read)",
-    "/sozluk": "60.000 kelimelik sözlükte arar: /sozluk kitap (/vocab)",
+    "/sozluk": "Sözlükte arar (60 bin temel + 500 bin ek kelime): /sozluk kitap (/vocab)",
+    "/viki": "Yerel Türkçe Vikipedi'de arar (internetsiz): /viki Ankara (/wiki)",
     "/morph": "Kelimeyi kök + eklerine ayırır  (örn: /morph evlendirecekler)",
     "/models": "Modelleri listeler ve model değiştirir (6 model)",
     "/clear": "Ekranı ve sohbet geçmişini temizler",
@@ -45,7 +46,7 @@ COMMANDS = {
 }
 
 ALIASES = {"/run": "/calistir", "/langs": "/diller", "/page": "/sayfa", "/open": "/ac",
-           "/read": "/oku", "/vocab": "/sozluk", "/quit": "/exit",
+           "/read": "/oku", "/vocab": "/sozluk", "/wiki": "/viki", "/vikipedi": "/viki", "/quit": "/exit",
            "/yardim": "/help", "/modeller": "/models", "/temizle": "/clear", "/cikis": "/exit"}
 
 

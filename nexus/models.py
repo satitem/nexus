@@ -10,7 +10,8 @@ Sohbet modelleri (nexus-mini, nexus-core, nexus-code, nexus-deep — hepsi 0.2) 
   * morfoloji      (morphology.py — 1540 Türkçe + 521 İngilizce kök)
   * aritmetik      (answer.py — güvenli ifade değerlendirici)
 ve sırayla şu becerileri dener (skills.py): video, 3B, web sayfası, kod (35 programlama dili),
-geliştirici araçları, web erişimi (isteğe bağlı), 60.000 kelimelik sözlük.
+geliştirici araçları, yerel Vikipedi, web erişimi (isteğe bağlı), sözlük (60 bin temel + 500 bin ek
+kelime). Yazım hataları (spell.py) her modelde yönlendirmeden önce düzeltilir.
 
 Üretim modelleri her mesajı tek bir beceriye yollar:
   * nexus-video — prosedürel metinden videoya (GIF, ffmpeg varsa MP4)

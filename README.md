@@ -17,6 +17,19 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
 
 ## 1.5.0'da neler yeni?
 
+- **Sohbet modelleri 0.2:** nexus-mini, nexus-core, nexus-code, nexus-deep artık 0.2 (nexus-video ve
+  nexus-3d ayrı modeller).
+- **Yazım hatası düzeltme (tüm modeller):** "pyhton'da fibonaci yaz", "kotiln de for dongusu",
+  "merhabaaa", "kubernets nedir", "dennizde tekne videosu" gibi yazımlar düzeltilip öyle anlaşılır;
+  yanıtın başında "_Yazım düzeltildi_" notu görünür. Tırnak içine, koda, sayılara ve özel adlara
+  dokunulmaz.
+- **Yerel Türkçe Vikipedi (tüm modeller, internetsiz):** Türkçe Vikipedi dökümü yerel bir bilgi
+  bankasına çevrilir; "Atatürk kimdir", "fotosentez nedir", "vikipedi Ankara" gibi sorular
+  internetsiz cevaplanır (`/viki <konu>`). Kurulum için bkz. aşağıda "Yerel Vikipedi".
+- **500.000 yeni kelime:** Vosk konuşma tanıma sözlükleri ve Türkçe Vikipedi'de en sık geçen
+  gerçek kelimelerden; 60.000 temel sözlük ve 150.000'lik kelime bankasıyla birlikte tüm modellerde
+  arama, öneri, tamamlama ve yazım düzeltmede kullanılır.
+
 - **35 programlama dili** — her dilde 14 hazır görev (fibonacci, asal sayılar, sıralama, sınıf,
   dosya, hata yakalama, ikili arama...), döngü üretici ("go'da 1'den 100'e kadar çift sayıları
   topla"), sözdizimi örnekleri, dil kartları ve karşılaştırmalar. Üretilen kod `/calistir` ile bu
@@ -38,10 +51,10 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
 
 | # | Model | Tür | Ne yapar |
 |---|---|---|---|
-| 1 | `nexus-mini` | sohbet | olgu + aritmetik + geliştirici araçları + sözlük; dosya üretmez, en hızlısı |
-| 2 | `nexus-core` | sohbet | tüm beceriler (varsayılan); web yalnızca açıkça istenince |
-| 3 | `nexus-code` | sohbet | 35 dilde kod; yerelde cevap yoksa (web açıksa) Vikipedi'ye bakar |
-| 4 | `nexus-deep` | sohbet | en geniş kart araması + web yedeği |
+| 1 | `nexus-mini 0.2` | sohbet | olgu + aritmetik + geliştirici araçları + sözlük + yerel Vikipedi; dosya üretmez, en hızlısı |
+| 2 | `nexus-core 0.2` | sohbet | tüm beceriler (varsayılan); web yalnızca açıkça istenince |
+| 3 | `nexus-code 0.2` | sohbet | 35 dilde kod; yerelde cevap yoksa (web açıksa) Vikipedi'ye bakar |
+| 4 | `nexus-deep 0.2` | sohbet | en geniş kart araması + web yedeği |
 | 5 | `nexus-video` | video | her mesaj bir video istemi → GIF (ffmpeg varsa MP4) + PNG afiş |
 | 6 | `nexus-3d` | 3B | her mesaj bir 3B istem → OBJ+MTL, STL, glTF, PNG, HTML görüntüleyici |
 
@@ -76,7 +89,8 @@ USB'den: `terminal.bat` (çıktılar USB'deki `ciktilar` klasörüne yazılır).
 | `/web <sorgu>` | Webde arar |
 | `/web on` · `/web off` · `/web test` | Otomatik web katmanını açar / kapatır, bağlantıyı dener |
 | `/oku <adres>` | Bir web sayfasını okuyup özetler |
-| `/sozluk <kelime>` | Sözlükte arar, yazım önerir |
+| `/sozluk <kelime>` | Sözlükte arar (60 bin temel + 500 bin ek kelime), yazım önerir |
+| `/viki <konu>` | Yerel Türkçe Vikipedi'de arar (internetsiz) |
 | `/morph <kelime>` | Kelimeyi kök + eklerine ayırır |
 | `/models` | Model değiştirir (6 model) |
 | `/clear` · `/help` · `/exit` | Temizle · yardım · çıkış |
@@ -148,6 +162,20 @@ kod senin kullanıcı yetkilerinle çalışır, güvenmediğin kodu çalıştır
 
 Dosyalar varsayılan olarak `~/nexus-ciktilar/` altına (ya da `NEXUS_OUT` / `--cikti`) yazılır.
 
+## Yerel Vikipedi
+
+Türkçe Vikipedi dökümünü (~1 GB, dumps.wikimedia.org) bir kez indirip yerel bilgi bankasına çevir:
+
+```bash
+python tools/build_wiki.py trwiki-latest-pages-articles.xml.bz2   # yerel_veri/vikipedi.db kurar
+python tools/build_lexicon.py                                     # ek sözlüğü Vikipedi kelimeleriyle yeniler
+```
+
+Kurulum ~600 bin maddeyi okur, metinleri sıkıştırıp tam metin dizini kurar ve veritabanının yerini
+`~/.nexus/config.json` içine yazar; böylece hangi klasörden çalıştırılırsa çalıştırılsın tüm modeller
+onu bulur (`NEXUS_WIKI_DB` ile de verilebilir). Vikipedi içeriği CC BY-SA 4.0 olduğu ve büyük olduğu
+için veritabanı repoya konmaz. Cevaplar madde girişinden kısa bir özet verir ve kaynağı belirtir.
+
 ## Web erişimi ve gizlilik
 
 nexus yerel önceliklidir. Web katmanı açıkken (varsayılan) yerel motor bir soruya "kaydım yok"
@@ -163,6 +191,7 @@ adresleri (127.0.0.1, 192.168.x.x ...) `/oku` ile açılmaz. `/web off`, `--no-w
 python -B -m unittest discover -s tests -t .     # 393 birim testi
 python -B tools/test_langs.py                     # 35 dilin programlarını kurulu derleyicilerle çalıştırır
 python -B tools/build_vocab.py --report          # 60.000 kelimelik sözlüğü yerel kaynaklardan yeniden üretir
+python -B tools/build_lexicon.py                  # 500.000 kelimelik ek sözlüğü (Vosk + Vikipedi) yeniden üretir
 ```
 
 Windows'ta Türkçe konsol için `PYTHONUTF8=1` önerilir (`terminal.bat` bunu ayarlar).

@@ -143,9 +143,12 @@ def pages(path: str) -> Iterator[Tuple[str, str, str]]:
         title = ""
         ns = ""
         redirect = ""
+        root = None
         for event, el in iterparse(fh, events=("start", "end")):
             tag = el.tag
             if event == "start":
+                if root is None:
+                    root = el                       # <mediawiki>: işlenen sayfalar buradan silinir
                 if not ns_uri and tag.startswith("{"):
                     ns_uri = tag[: tag.index("}") + 1]
                 continue
@@ -165,6 +168,8 @@ def pages(path: str) -> Iterator[Tuple[str, str, str]]:
             elif local == "page":
                 title, ns, redirect = "", "", ""
                 el.clear()
+                if root is not None:
+                    root.clear()                    # boş sayfa kabukları birikip belleği doldurmasın
             if local in ("revision", "contributor"):
                 el.clear()
 

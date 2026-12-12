@@ -231,6 +231,24 @@ def handle_command(text: str, engine: AnswerEngine, model: M.NexusModel, prompt)
         with ui.console.status("sayfa okunuyor…"):
             reply = wa.handle(rest + " özetle", engine.state)
         ui.show_reply(reply or Reply("Sayfa okunamadı.", source="web"))
+    elif cmd == "/viki":
+        from . import wiki
+        if not rest:
+            ui.console.print("[yellow]Kullanım: /viki <konu>[/yellow]")
+            return None
+        if not wiki.available():
+            ui.console.print("[yellow]Yerel Vikipedi kurulu değil.[/yellow] Kurmak için: "
+                             "python tools/build_wiki.py trwiki-latest-pages-articles.xml.bz2")
+            return None
+        hits = wiki.find(rest, limit=4)
+        if not hits:
+            ui.console.print(f"[yellow]Yerel Vikipedi'de “{rest}” başlıklı madde bulamadım.[/yellow]")
+            return None
+        h = hits[0]
+        more = ", ".join(x.title for x in hits[1:])
+        text = f"**{h.title}**\n\n{h.summary}\n\n" + (f"_İlgili: {more}_\n" if more else "") + \
+            "_Kaynak: Vikipedi (yerel kopya, CC BY-SA 4.0)_"
+        ui.show_reply(Reply(text, source="wiki"))
     elif cmd == "/sozluk":
         vc = _skill("vocab")
         if vc is not None:

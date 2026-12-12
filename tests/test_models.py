@@ -35,6 +35,17 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual(M.get_model("3d").forced_skill, "three_d")
         self.assertIsNone(M.get_model("core").forced_skill)
         self.assertTrue(M.get_model("code").web_fallback)
+
+    def test_versions(self) -> None:
+        for key in ("nexus-mini", "nexus-core", "nexus-code", "nexus-deep"):
+            m = M.get_model(key)
+            self.assertEqual(m.version, "0.2")
+            self.assertEqual(m.display, key + " 0.2")
+            self.assertEqual(M.get_model(key + " 0.2").key, key)
+            self.assertEqual(M.get_model(key + "-0.2").key, key)
+        self.assertEqual(M.get_model("video").version, "")
+        self.assertEqual(M.get_model("3d").display, "nexus-3d")
+        self.assertEqual(M.get_model("deep").spell_depth, 2)
         self.assertFalse(M.get_model("core").web_fallback)
 
 
