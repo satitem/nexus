@@ -28,28 +28,43 @@ LOGO = r"""
  ╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝"""
 
 COMMANDS = {
+    "/calistir": "Son üretilen kodu bu bilgisayarda çalıştırır (/run · -y onaysız)",
+    "/diller": "35 programlama dilini ve kurulu derleyicileri listeler (/langs)",
+    "/video": "Metinden video üretir: /video gün batımında tekne (GIF, ffmpeg varsa MP4)",
+    "/3d": "Metinden 3B model üretir: /3d bir masa ve dört sandalye (OBJ, STL, glTF, HTML)",
+    "/sayfa": "Tek dosyalık web sayfası üretir: /sayfa portföy sitesi (/page)",
+    "/ac": "Son üretilen dosyayı açar (sayfa, 3B görüntüleyici, video) (/open)",
+    "/web": "Webde arar: /web python list comprehension · /web ac | kapat | durum",
+    "/oku": "Bir web sayfasını okuyup özetler: /oku https://ornek.com (/read)",
+    "/sozluk": "60.000 kelimelik sözlükte arar: /sozluk kitap (/vocab)",
+    "/arayuz": "Web arayüzünü bu bilgisayarda başlatıp tarayıcıda açar (/ui)",
     "/morph": "Kelimeyi kök + eklerine ayırır  (örn: /morph evlendirecekler)",
-    "/models": "Modelleri listeler ve model değiştirir",
+    "/models": "Modelleri listeler ve model değiştirir (6 model)",
     "/clear": "Ekranı ve sohbet geçmişini temizler",
     "/help": "Bu yardım ekranını gösterir",
     "/exit": "nexus'tan çıkar (/quit, Ctrl+D)",
 }
 
+ALIASES = {"/run": "/calistir", "/langs": "/diller", "/page": "/sayfa", "/open": "/ac",
+           "/read": "/oku", "/vocab": "/sozluk", "/ui": "/arayuz", "/quit": "/exit",
+           "/yardim": "/help", "/modeller": "/models", "/temizle": "/clear", "/cikis": "/exit"}
+
 
 def show_logo() -> None:
     console.print(Text(LOGO, style="bold cyan"))
-    console.print(f"  [dim]v{__version__} · yerel (offline) AI asistanı · kendi motor[/dim]\n")
+    console.print(f"  [dim]v{__version__} · yerel AI asistanı · kendi motor · 35 dil · nexus-video · nexus-3d[/dim]\n")
 
 
 def models_table(current: Optional[str] = None) -> Table:
     t = Table(title="nexus Modelleri", border_style="cyan", header_style="bold magenta")
-    for col in ("#", "Model", "Alt sistemler", "RAM", "Hız", "Derinlik"):
+    for col in ("#", "Model", "Tür", "Alt sistemler", "RAM", "Hız", "Derinlik"):
         t.add_column(col)
     for i, m in enumerate(MODELS, 1):
         mark = " ◀" if m.key == current else ""
         t.add_row(
             str(i),
             f"[bold]{m.key}[/bold]{mark}",
+            m.kind_label,
             m.subsystems,
             f"~{m.ram_mb} MB",
             m.speed,
@@ -69,7 +84,7 @@ def _arrow_select(default_index: int = 0) -> Optional[int]:
     state = {"i": default_index}
 
     def render():
-        lines = [("bold", " Model seç (↑/↓, Enter, 1-4 · q iptal)\n")]
+        lines = [("bold", f" Model seç (↑/↓, Enter, 1-{len(MODELS)} · q iptal)\n")]
         for n, m in enumerate(MODELS):
             sel = n == state["i"]
             style = "reverse bold" if sel else ""
@@ -193,7 +208,7 @@ def make_prompt_session():
         multiline=True,
         key_bindings=kb,
         history=history,
-        completer=WordCompleter(list(COMMANDS) + ["/quit"], sentence=True),
+        completer=WordCompleter(list(COMMANDS) + list(ALIASES), sentence=True),
         prompt_continuation=lambda width, n, soft: "… ".rjust(width),
     )
 
@@ -216,3 +231,52 @@ def stream_reply(chunks) -> str:
             live.update(Markdown(text, code_theme="monokai"))
     console.print()
     return text
+
+
+# ---------------------------------------------------------------------- v1.5.0 yanıt gösterimi
+_KIND_NAMES = {"code": "Kod", "3d": "3B model", "web": "Web sayfası", "video": "Video", "file": "Dosya"}
+_FILE_NAMES = {"html": "HTML", "gif": "GIF", "mp4": "MP4", "png": "PNG", "obj": "OBJ", "mtl": "MTL",
+               "stl": "STL", "gltf": "glTF", "frames": "Kareler"}
+
+
+def show_reply(reply) -> None:
+    """Reply'yi Markdown olarak, ürettiği dosyaları da tablo olarak gösterir."""
+    console.print("[bold magenta]nexus[/bold magenta] [dim]›[/dim]")
+    console.print(Markdown(reply.text or "", code_theme="monokai"))
+    rows = []
+    for art in getattr(reply, "artifacts", []) or []:
+        for k, p in (art.files or {}).items():
+            if str(p) not in (reply.text or ""):      # metinde zaten yazılı yolları tekrar etme
+                rows.append((_KIND_NAMES.get(art.kind, art.kind), _FILE_NAMES.get(k, k), str(p)))
+    if rows:
+        t = Table(show_header=True, header_style="bold", box=None, padding=(0, 2))
+        t.add_column("Çıktı")
+        t.add_column("Biçim")
+        t.add_column("Dosya")
+        for kind, fmt, path in rows:
+            uri = path
+            try:
+                from pathlib import Path as _P
+                uri = _P(path).resolve().as_uri()
+            except Exception:
+                pass
+            t.add_row(kind, fmt, Text(path, style=f"link {uri}"))
+        console.print(t)
+        console.print("[dim]Açmak için /ac[/dim]")
+    console.print()
+
+
+class ProgressLine:
+    """Video gibi uzun işler için tek satırlık ilerleme göstergesi (çağrılabilir)."""
+
+    def __init__(self, label: str = "video") -> None:
+        self.label = label
+
+    def __call__(self, i: int, n: int) -> None:
+        width = 24
+        fill = int(width * i / max(1, n))
+        f = console.file
+        f.write(f"\r  {self.label}: [{'#' * fill}{'.' * (width - fill)}] {i}/{n} kare")
+        if i >= n:
+            f.write("\n")
+        f.flush()
