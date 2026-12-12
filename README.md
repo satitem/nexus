@@ -86,6 +86,7 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
 | 4 | `nexus-deep 0.2` | sohbet | en geniş kart araması + web yedeği |
 | 5 | `nexus-video` | video | her mesaj bir video istemi → GIF (ffmpeg varsa MP4) + PNG afiş |
 | 6 | `nexus-3d` | 3B | her mesaj bir 3B istem → OBJ+MTL, STL, glTF, PNG, HTML görüntüleyici |
+| 7 | `nexus-musix` | müzik | her mesaj bir şarkı istemi → makam + usul + güfte; MP3 (ffmpeg varsa) / WAV, MIDI, güfte (.lrc) |
 
 ## Kullanım
 
@@ -95,6 +96,7 @@ nexus -m 3                     # nexus-code ile başla
 nexus --kod "rust'ta asal sayı bulan program yaz"
 nexus --video "gün batımında denizde yüzen bir tekne" --saniye 5 --mp4
 nexus --3d "bir masa ve dört sandalye"
+nexus --muzik "hicaz makamında hüzünlü bir şarkı, ud ile" --saniye 60
 nexus --sayfa "Gubi Kafe için menü sayfası"
 nexus --diller                 # 35 dil + bu bilgisayarda kurulu derleyiciler
 nexus --no-web                 # web katmanı kapalı (tamamen çevrimdışı; --offline ile aynı)
@@ -113,8 +115,9 @@ USB'den: `terminal.bat` (çıktılar USB'deki `ciktilar` klasörüne yazılır).
 | `/diller` | 35 dili ve kurulu derleyicileri listeler |
 | `/video <istek>` | Video üretir (GIF, ffmpeg varsa MP4) |
 | `/3d <istek>` | 3B model üretir |
+| `/muzik <istek>` | Şarkı besteler: makam, usul, tempo, çalgı, güfte (MP3/WAV, MIDI, .lrc) |
 | `/sayfa <istek>` | Web sayfası üretir |
-| `/ac` | Son üretilen dosyayı açar (sayfa, 3B görüntüleyici, video) |
+| `/ac` | Son üretilen dosyayı açar (sayfa, 3B görüntüleyici, video, şarkı) |
 | `/web <sorgu>` | Webde arar |
 | `/web on` · `/web off` · `/web test` | Otomatik web katmanını açar / kapatır, bağlantıyı dener |
 | `/oku <adres>` | Bir web sayfasını okuyup özetler |
@@ -122,12 +125,12 @@ USB'den: `terminal.bat` (çıktılar USB'deki `ciktilar` klasörüne yazılır).
 | `/viki <konu>` | Yerel Türkçe Vikipedi'de arar (internetsiz) |
 | `/morph <kelime>` | Kelimeyi kök + eklerine ayırır |
 | `/sinir` · `/sinir yaz <metin>` · `/sinir eşle <kelimeler>` | Sinir ağlarının durumu · dil modeliyle devam yazdırma · video/3B ağıyla kelime eşleme |
-| `/models` | Model değiştirir (6 model) |
+| `/models` | Model değiştirir (7 model) |
 | `/clear` · `/help` · `/exit` | Temizle · yardım · çıkış |
 
 Sohbette doğal dille de yazabilirsin: "python'da fibonacci yaz", "bunu rust'a çevir", "go ve
 rust farkı", "kotlin'de for döngüsü", "404 ne demek", "5 km kaç mil", "3d kırmızı küp yap",
-"dönen küp videosu", "portföy sitesi yap", "internette ara: yapay zeka".
+"dönen küp videosu", "hicaz makamında bir şarkı yap", "portföy sitesi yap", "internette ara: yapay zeka".
 
 ## 35 dil
 
@@ -191,6 +194,28 @@ kod senin kullanıcı yetkilerinle çalışır, güvenmediğin kodu çalıştır
   sayılar, renkler, boyutlar ve yerleşimler. STL'de 1 birim = 1 cm.
 
 Dosyalar varsayılan olarak `~/nexus-ciktilar/` altına (ya da `NEXUS_OUT` / `--cikti`) yazılır.
+
+## nexus-musix
+
+Metinden Türkçe şarkı: `/muzik hicaz aksak hüzünlü`, `nexus --muzik "..."` ya da
+`python -m nexus.music "uşşak şarkı, sözleri: Gönlüm sana / düştü yine"`.
+
+- **Makam ve usul:** 13 makam (rast, uşşak, hüseyni, hicaz, nihavend, kürdilihicazkâr, saba, hüzzam,
+  segâh, hicazkâr, mahur, bûselik, karcığar; Arel-Ezgi-Uzdilek 53 koma) ve 12 usul (sofyan, aksak,
+  ağır aksak, düyek, curcuna, semâi, yürük semâi, devr-i hindî, Türk aksağı ...). Belirtilmezse
+  ruh hâlinden ("hüzünlü", "neşeli", "hasret") seçilir.
+- **Form:** SAZ · ZEMİN · NAKARAT · MEYAN · NAKARAT · SAZ. Dizeler güçlüde ve kararda biter.
+- **Ses:** kendi sentezleyicisi — ney, keman (dalga tablosu), ud, kanun (Karplus-Strong), def
+  vuruşları; ud bir oktav pestten eşlik eder. Perdeler 53 komaya 3 cent içinde uyar.
+- **Dosyalar:** MP3 (ffmpeg varsa) ve WAV, MIDI (komalar perde bükmeyle), güfte `.lrc` ve
+  nota metni `.txt`. En çok 180 sn.
+- **Sinir ağı:** `nexus-musix` (~10,8 M parametre) SymbTr makam müziği derlemiyle
+  (2200 eser, CC BY-NC-SA 4.0) eğitilir: `python tools/musix_veri.py --kaynak SymbTr/txt --cikti veri`
+  + `python tools/sinir_egit.py --modeller nexus-musix`. Eserlerin ~%3'ü eğitimde hiç görülmez;
+  ağ ezberlemeye başlayınca sınama kaybı yükselir ve yalnızca en iyi ağırlık saklanır. Ağ yoksa
+  kural tabanlı besteci çalışır.
+- **Dürüst not:** insan sesiyle şarkı söyleme yoktur; melodiyi çalgı çalar, güfte zamanlı
+  metin olarak verilir. Güfte verilmezse nexus kendi kısa dizelerini kullanır.
 
 ## Yerel Vikipedi
 

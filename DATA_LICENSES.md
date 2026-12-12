@@ -14,6 +14,7 @@ malı yapamayacağı için bu dosyalar kendi kaynaklarının lisansıyla gelir:
 | `nexus/data/lexicon/*` — `v` etiketli kelimeler | Vosk konuşma tanıma modellerinin sözlükleri (Alpha Cephei) | Apache 2.0 |
 | `nexus/data/vocab60k.tsv.gz` — İngilizce kelimeler | zxcvbn sıklık listeleri (Dropbox) | MIT |
 | `yerel_veri/vikipedi.db` (repoda değil, `tools/build_wiki.py` ile yerelde kurulur) | Türkçe Vikipedi | CC BY-SA 4.0 |
+| `musix.txt` eğitim verisi ve `~/.nexus/sinir/nexus-musix.npz` (repoda değil; `tools/musix_veri.py` + `tools/sinir_egit.py`) | SymbTr makam müziği nota derlemi (MTG, Universitat Pompeu Fabra; K. Karaosmanoğlu, "A Turkish makam music symbolic database for music information retrieval: SymbTr", ISMIR 2012) | CC BY-NC-SA 4.0 — ağırlıkları ticari olmayan amaçla, kaynak belirterek ve aynı lisansla paylaş |
 | `~/.nexus/sinir/*.npz` sinir ağı ağırlıkları (repoda değil; `tools/sinir_egit.py` ile eğitilir) | Dil modelleri: Türkçe Vikipedi metni (mini, core, deep) ve eğitimin yapıldığı makinedeki Python kaynak dosyaları + nexus'un dil paketleri (code). Kelime ağları: nexus'un kendi video/3B sözlükleri (video, 3d) | Vikipedi'den eğitilenler için CC BY-SA 4.0 kaynak belirtilir; kod ağı, eğitim makinesindeki paketlerin kendi lisanslarına tabi kaynaklardan öğrenir |
 
 Vikipedi içeriği gösterilirken kaynağı ("Vikipedi, CC BY-SA 4.0") yanıtta belirtilir.

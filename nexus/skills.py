@@ -4,7 +4,7 @@ Sohbet motoru (answer.py) her mesajı önce buradan geçirir. Beceriler modelin 
 sırasıyla denenir; ilk None olmayan yanıt kazanır. Modüller ilk kullanımda yüklenir
 (açılış hızlı kalır) ve bir becerinin hatası sohbeti asla çökertmez.
 
-Üretim modelleri (nexus-video, nexus-3d) her mesajı tek bir beceriye yollar; "yardım",
+Üretim modelleri (nexus-video, nexus-3d, nexus-musix) her mesajı tek bir beceriye yollar; "yardım",
 "neler yapabilirsin" gibi mesajlara becerinin yetenek listesiyle cevap verilir.
 """
 
@@ -21,6 +21,7 @@ from .textutil import fold
 SKILL_MODULES: Dict[str, str] = {
     "video": "nexus.video",
     "three_d": "nexus.three_d",
+    "music": "nexus.music",
     "webgen": "nexus.webgen",
     "codegen": "nexus.codegen",
     "devtools": "nexus.devtools",
@@ -30,7 +31,7 @@ SKILL_MODULES: Dict[str, str] = {
 }
 
 # Dosya üreten beceriler ("hepsine sor" kipinde kapatılır)
-FILE_SKILLS = frozenset({"video", "three_d", "webgen"})
+FILE_SKILLS = frozenset({"video", "three_d", "music", "webgen"})
 
 _loaded: Dict[str, object] = {}
 _failed: Dict[str, str] = {}
@@ -142,7 +143,7 @@ def dispatch(text: str, state: dict, model: NexusModel) -> Optional[Reply]:
         if reply is None:
             return _capabilities_reply(
                 model, forced, "Bu istemden bir %s çıkaramadım. Tanıdığım şeylerden birini "
-                "kullanmayı dene:" % ("video" if forced == "video" else "3B model"))
+                "kullanmayı dene:" % {"video": "video", "music": "şarkı"}.get(forced, "3B model"))
         if note:
             reply = Reply(note + reply.text, artifacts=reply.artifacts, source=reply.source)
         return reply

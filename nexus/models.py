@@ -1,6 +1,6 @@
 """nexus'un kendi modelleri — dış model yok.
 
-nexus hiçbir dış LLM kullanmaz. Buradaki altı model, nexus'un kendi yerel motorunun farklı
+nexus hiçbir dış LLM kullanmaz. Buradaki yedi model, nexus'un kendi yerel motorunun farklı
 yapılandırmalarıdır: hangi alt sistemlerin ve becerilerin devreye gireceğini, aramanın kaç
 adayı değerlendireceğini ve yanıtın ne kadar ayrıntılı olacağını belirlerler.
 
@@ -16,6 +16,8 @@ kelime). Yazım hataları (spell.py) her modelde yönlendirmeden önce düzeltil
 Üretim modelleri her mesajı tek bir beceriye yollar:
   * nexus-video — prosedürel metinden videoya (GIF, ffmpeg varsa MP4)
   * nexus-3d    — prosedürel metinden 3B modele (OBJ/MTL, STL, glTF, PNG, WebGL görüntüleyici)
+  * nexus-musix — makam/usul kurallarıyla (eğitilmişse kendi sinir ağıyla) Türkçe şarkı
+                  (WAV, ffmpeg varsa MP3, MIDI, güfte)
 
 Bellek (Windows, Python 3.14, çalışma kümesi ölçüldü): Python + motor ~19 MB; beceriler
 yalnızca ilk kullanımda yüklenir. `ram_mb`, modelin tüm becerileri bir kez kullanıldıktan
@@ -32,13 +34,14 @@ from typing import Dict, List, Optional, Tuple
 BASE_RAM_MB = 19
 
 # Beceri adları (skills.SKILL_MODULES anahtarları) ve dağıtım sırası.
-CHAT_SKILLS: Tuple[str, ...] = ("video", "three_d", "webgen", "codegen", "devtools", "wiki", "webaccess", "vocab")
+CHAT_SKILLS: Tuple[str, ...] = ("video", "three_d", "music", "webgen", "codegen", "devtools", "wiki", "webaccess", "vocab")
 
-KIND_LABELS: Dict[str, str] = {"chat": "sohbet", "video": "video", "3d": "3B"}
+KIND_LABELS: Dict[str, str] = {"chat": "sohbet", "video": "video", "3d": "3B", "music": "müzik"}
 
 SKILL_LABELS: Dict[str, str] = {
     "video": "video",
     "three_d": "3B",
+    "music": "müzik",
     "webgen": "sayfa",
     "codegen": "kod",
     "devtools": "araçlar",
@@ -66,7 +69,7 @@ class NexusModel:
     code_bias: bool
     description: str
     # v1.5.0 — varsayılanlı yeni alanlar (eski çağrılar bozulmaz)
-    kind: str = "chat"                      # "chat" | "video" | "3d"
+    kind: str = "chat"                      # "chat" | "video" | "3d" | "music"
     skills: Tuple[str, ...] = ()            # dağıtım sırasıyla açık beceriler
     web_fallback: bool = False              # yerelde cevap yoksa webaccess.fallback denenebilir
     artifacts: bool = True                  # dosya üretebilir (kod dosyası, sayfa, 3B, video)
@@ -108,6 +111,8 @@ class NexusModel:
             return "video"
         if self.kind == "3d":
             return "three_d"
+        if self.kind == "music":
+            return "music"
         return None
 
 
@@ -254,11 +259,40 @@ MODELS: List[NexusModel] = [
         examples=("kırmızı bir küp", "bir masa ve dört sandalye", "stl olarak 20 dişli çark",
                   "ev ve bahçesinde iki ağaç"),
     ),
+    NexusModel(
+        key="nexus-musix",
+        name="nexus-musix",
+        tagline="Türkçe şarkı besteler (makam + usul)",
+        ram_mb=71,
+        speed="★★★☆☆",
+        depth="★★★☆☆",
+        use_facts=False,
+        use_kb=False,
+        use_morph=False,
+        use_math=False,
+        search_depth=0,
+        code_bias=False,
+        description=("Her mesaj bir şarkı istemidir: makam (hicaz, uşşak, rast ...), usul (aksak, sofyan ...), "
+                     "tempo, çalgı ve güfte anlaşılır; zemin-nakarat-meyan yapısında 53 komalı melodi ve "
+                     "usul vuruşları üretilir. Ney/ud/kanun sesleri kendi sentezleyicisiyle çalınır: WAV, "
+                     "ffmpeg varsa MP3, MIDI ve güfte (.lrc). İsteğe bağlı kendi sinir ağı (~10,8 M parametre, "
+                     "SymbTr makam müziği derlemiyle eğitilir) melodiyi besteler; insan sesiyle söyleme yoktur."),
+        kind="music",
+        skills=("music",),
+        web_fallback=False,
+        artifacts=True,
+        examples=("hicaz makamında hüzünlü bir şarkı", "uşşak aksak şarkı yap, ud ile",
+                  "rast sofyan neşeli şarkı, sözleri: \"Sabah oldu uyan gönül\"", "nihavend 60 saniye kanun"),
+    ),
 ]
 
 DEFAULT_MODEL = "nexus-core"
 
 _ALIASES: Dict[str, str] = {
+    "musix": "nexus-musix",
+    "muzik": "nexus-musix",
+    "müzik": "nexus-musix",
+    "music": "nexus-musix",
     "3b": "nexus-3d",
     "nexus-3b": "nexus-3d",
     "kod": "nexus-code",

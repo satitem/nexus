@@ -32,15 +32,16 @@ COMMANDS = {
     "/diller": "35 programlama dilini ve kurulu derleyicileri listeler (/langs)",
     "/video": "Metinden video üretir: /video gün batımında tekne (GIF, ffmpeg varsa MP4)",
     "/3d": "Metinden 3B model üretir: /3d bir masa ve dört sandalye (OBJ, STL, glTF, HTML)",
+    "/muzik": "Makam ve usulle şarkı besteler: /muzik hicaz aksak hüzünlü (MP3/WAV, MIDI, güfte)",
     "/sayfa": "Tek dosyalık web sayfası üretir: /sayfa portföy sitesi (/page)",
-    "/ac": "Son üretilen dosyayı açar (sayfa, 3B görüntüleyici, video) (/open)",
+    "/ac": "Son üretilen dosyayı açar (sayfa, 3B görüntüleyici, video, şarkı) (/open)",
     "/web": "Webde arar: /web <sorgu> · otomatik web katmanı: /web on | off · bağlantı: /web test",
     "/oku": "Bir web sayfasını okuyup özetler: /oku https://ornek.com (/read)",
     "/sozluk": "Sözlükte arar (60 bin temel + 500 bin ek kelime): /sozluk kitap (/vocab)",
     "/viki": "Yerel Türkçe Vikipedi'de arar (internetsiz): /viki Ankara (/wiki)",
     "/morph": "Kelimeyi kök + eklerine ayırır  (örn: /morph evlendirecekler)",
     "/sinir": "Sinir ağları: durum · /sinir yaz <metin> · /sinir eşle <kelimeler> (/neural)",
-    "/models": "Modelleri listeler ve model değiştirir (6 model)",
+    "/models": "Modelleri listeler ve model değiştirir (7 model)",
     "/clear": "Ekranı ve sohbet geçmişini temizler",
     "/help": "Bu yardım ekranını gösterir",
     "/exit": "nexus'tan çıkar (/quit, Ctrl+D)",
@@ -48,12 +49,13 @@ COMMANDS = {
 
 ALIASES = {"/neural": "/sinir", "/run": "/calistir", "/langs": "/diller", "/page": "/sayfa", "/open": "/ac",
            "/read": "/oku", "/vocab": "/sozluk", "/wiki": "/viki", "/vikipedi": "/viki", "/quit": "/exit",
-           "/yardim": "/help", "/modeller": "/models", "/temizle": "/clear", "/cikis": "/exit"}
+           "/yardim": "/help", "/modeller": "/models", "/temizle": "/clear", "/cikis": "/exit",
+           "/müzik": "/muzik", "/music": "/muzik", "/sarki": "/muzik", "/şarkı": "/muzik", "/song": "/muzik"}
 
 
 def show_logo() -> None:
     console.print(Text(LOGO, style="bold cyan"))
-    console.print(f"  [dim]v{__version__} · yerel AI asistanı · kendi motor · 35 dil · nexus-video · nexus-3d[/dim]\n")
+    console.print(f"  [dim]v{__version__} · yerel AI asistanı · kendi motor · 35 dil · nexus-video · nexus-3d · nexus-musix[/dim]\n")
 
 
 def models_table(current: Optional[str] = None) -> Table:
@@ -235,9 +237,11 @@ def stream_reply(chunks) -> str:
 
 
 # ---------------------------------------------------------------------- v1.5.0 yanıt gösterimi
-_KIND_NAMES = {"code": "Kod", "3d": "3B model", "web": "Web sayfası", "video": "Video", "file": "Dosya"}
+_KIND_NAMES = {"code": "Kod", "3d": "3B model", "web": "Web sayfası", "video": "Video", "audio": "Şarkı",
+               "file": "Dosya"}
 _FILE_NAMES = {"html": "HTML", "gif": "GIF", "mp4": "MP4", "png": "PNG", "obj": "OBJ", "mtl": "MTL",
-               "stl": "STL", "gltf": "glTF", "frames": "Kareler"}
+               "stl": "STL", "gltf": "glTF", "frames": "Kareler", "mp3": "MP3", "wav": "WAV", "mid": "MIDI",
+               "lrc": "Güfte (.lrc)", "txt": "Güfte + nota"}
 
 
 def show_reply(reply) -> None:
@@ -270,14 +274,15 @@ def show_reply(reply) -> None:
 class ProgressLine:
     """Video gibi uzun işler için tek satırlık ilerleme göstergesi (çağrılabilir)."""
 
-    def __init__(self, label: str = "video") -> None:
+    def __init__(self, label: str = "video", unit: str = "kare") -> None:
         self.label = label
+        self.unit = unit
 
     def __call__(self, i: int, n: int) -> None:
         width = 24
         fill = int(width * i / max(1, n))
         f = console.file
-        f.write(f"\r  {self.label}: [{'#' * fill}{'.' * (width - fill)}] {i}/{n} kare")
+        f.write(f"\r  {self.label}: [{'#' * fill}{'.' * (width - fill)}] {i}/{n} {self.unit}")
         if i >= n:
             f.write("\n")
         f.flush()

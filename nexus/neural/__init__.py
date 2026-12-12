@@ -12,6 +12,8 @@ Ağlar (hepsi ~10,8 milyon parametre: d=384, 6 katman, 6 dikkat başı):
   * nexus-code  — dil modeli, kaynak kod                  -> şablonu olmayan kod istekleri için taslak
   * nexus-video — kelime sınıflandırıcı                   -> anlaşılmayan kelimeyi video sözlüğüne eşler
   * nexus-3d    — kelime sınıflandırıcı                   -> anlaşılmayan kelimeyi 3B sözlüğüne eşler
+  * nexus-musix — dil modeli, makam müziği notası (SymbTr) -> makam/usul/güfteli şarkı notası
+                  (eğitimde ayrı tutulan eserlerle sınanır; ezber başlayınca en iyi ağırlık saklanır)
 """
 
 from __future__ import annotations
@@ -45,7 +47,11 @@ NETS: Dict[str, NetSpec] = {s.key: s for s in (
     NetSpec("nexus-code", "lm", "kod", 256, 16, "şablonu olmayan kod isteklerine kod taslağı"),
     NetSpec("nexus-video", "cls", "video-kelime", 32, 256, "anlaşılmayan kelimeyi video sözlüğüne eşler"),
     NetSpec("nexus-3d", "cls", "3d-kelime", 32, 256, "anlaşılmayan kelimeyi 3B sözlüğüne eşler"),
+    NetSpec("nexus-musix", "lm", "musix", 512, 8, "makam, usul ve güfteli Türkçe şarkı notası besteler"),
 )}
+
+# Metin taslağı (define / code_draft) üretebilen dil modelleri
+TEXT_DATA = ("wiki", "wiki-giris")
 
 _cache: Dict[str, object] = {}
 _errors: Dict[str, str] = {}
@@ -180,7 +186,7 @@ def _trim_sentences(text: str, max_chars: int) -> str:
 def define(model_key: str, topic: str, max_chars: int = 320) -> Optional[str]:
     """Konu için dil modelinden tanım taslağı ("Konu, ...") ya da None."""
     spec = NETS.get(model_key)
-    if spec is None or spec.kind != "lm" or model_key == "nexus-code":
+    if spec is None or spec.kind != "lm" or spec.data not in TEXT_DATA:
         return None
     net = get(model_key)
     topic = (topic or "").strip()
