@@ -251,6 +251,46 @@ def contains(word: str) -> bool:
     return _find(word) is not None
 
 
+_SRC_LABEL = {"vt": "Türkçe (Vosk sözlüğü)", "ve": "İngilizce (Vosk sözlüğü)",
+              "w": "Türkçe Vikipedi", "wb": "Türkçe kelime bankası"}
+
+
+def big_lookup(word: str):
+    """500.000'lik ek sözlükte (ve 150.000'lik kelime bankasında) arama: (kelime, kaynak, sayı) / None."""
+    try:
+        from . import biglex
+        return biglex.lookup(word)
+    except Exception:
+        return None
+
+
+def contains_any(word: str) -> bool:
+    """Temel sözlük, kelime bankası ya da 500.000'lik ek sözlükte mi?"""
+    return contains(word) or big_lookup(word) is not None
+
+
+def total_words() -> Dict[str, int]:
+    """Tüm sözlüklerin özeti: temel, ek sözlük, kelime bankası ve toplam farklı kelime."""
+    out = {"temel": size()}
+    try:
+        from . import biglex
+        meta = biglex.metadata()
+        sayi = meta.get("sayılar", {}) if isinstance(meta, dict) else {}
+        out["ek"] = int(sayi.get("toplam", 0))
+        out["vosk_tr"] = int(sayi.get("vosk_tr", 0))
+        out["vosk_en"] = int(sayi.get("vosk_en", 0))
+        out["vikipedi"] = int(sayi.get("vikipedi", 0))
+        out["toplam_farklı"] = int(meta.get("tüm_sözlük_farklı_kelime", 0) or 0)
+    except Exception:
+        pass
+    try:
+        from . import wordbank
+        out["banka"] = int(wordbank.stats().get("kelime", 0))
+    except Exception:
+        pass
+    return out
+
+
 def info(word: str) -> Optional[WordInfo]:
     """Girdi bilgisi; yoksa None."""
     i = _find(word)
@@ -373,6 +413,15 @@ def suggest(word: str, limit: int = 5, lang: Optional[str] = None) -> List[str]:
         out.append(st.words[i])
         if len(out) >= limit:
             break
+    if len(out) < limit and exact is None and lang in (None, "tr", "en"):
+        # 500.000'lik ek sözlük: tek düzeltme uzaklığındaki gerçek kelimeler (Vikipedi'de sık olan önce)
+        extra = []
+        for c in _edits1(w, _TR_ALPHA):
+            hit = big_lookup(c)
+            if hit is not None and (hit[1] != "w" or hit[2] >= 5) and hit[0] not in out:
+                extra.append((-(hit[2] if hit[1] == "w" else 10 ** 6), hit[0]))
+        for _n, word_ in sorted(extra)[: limit - len(out)]:
+            out.append(word_)
     return out
 
 
@@ -405,7 +454,18 @@ def complete(prefix: str, limit: int = 10, lang: Optional[str] = None) -> List[s
     st = _get()
     pl = {tr_lower(p), p.lower()}
     idxs = [i for i in _prefix_range(p) if st.key(i) not in pl and st.has_lang(i, lang)]
-    return _ranked(st, idxs, limit)
+    out = _ranked(st, idxs, limit)
+    if len(out) < limit and lang in (None, "tr", "en"):
+        try:
+            from . import biglex
+            for w2 in biglex.complete(p, limit * 2):
+                if w2 not in out and w2 not in pl:
+                    out.append(w2)
+                if len(out) >= limit:
+                    break
+        except Exception:
+            pass
+    return out
 
 
 def starts_with(prefix: str, limit: int = 20, lang: Optional[str] = None) -> List[str]:
@@ -815,7 +875,9 @@ def _stats_reply(state: Optional[dict]) -> Reply:
     else:
         tr_line += " (bu bilgisayardaki gerçek Türkçe arayüz metinlerinden)"
     text = "\n".join([
-        "**Sözlüğümde tam %s kelime var.**" % _fmt_int(s["total"]),
+        _total_line(),
+        "",
+        "**Temel sözlük: %s kelime**" % _fmt_int(s["total"]),
         "",
         tr_line,
         "- **İngilizce:** %s kelime (sıklık sırasıyla)" % _fmt_int(s["en"]),
@@ -830,6 +892,20 @@ def _stats_reply(state: Optional[dict]) -> Reply:
     if wb:
         text += "\n\n" + wb
     return _reply(text, state, "stats")
+
+
+def _total_line() -> str:
+    t = total_words()
+    if not t.get("ek"):
+        return "**Sözlüğümde tam %s kelime var.**" % _fmt_int(t["temel"])
+    parts = ["**Toplam %s farklı kelime biliyorum.**" % _fmt_int(t.get("toplam_farklı") or
+                                                                (t["temel"] + t["ek"] + t.get("banka", 0)))]
+    parts.append("")
+    parts.append("- **Temel sözlük:** %s · **Kelime bankası:** %s · **Ek sözlük (1.5.0):** %s yeni kelime" % (
+        _fmt_int(t["temel"]), _fmt_int(t.get("banka", 0)), _fmt_int(t["ek"])))
+    parts.append("  - ek sözlüğün kaynakları: %s Vosk Türkçe, %s Vosk İngilizce, %s Türkçe Vikipedi kelimesi" % (
+        _fmt_int(t.get("vosk_tr", 0)), _fmt_int(t.get("vosk_en", 0)), _fmt_int(t.get("vikipedi", 0))))
+    return "\n".join(parts)
 
 
 def _wordbank_line() -> str:
@@ -848,9 +924,13 @@ def _wordbank_line() -> str:
 
 def _lookup_reply(x: str, state: Optional[dict]) -> Reply:
     wi = info(x)
+    big = big_lookup(x) if wi is None else None
     if wi is not None:
         text = "**Evet**, “%s” sözlüğümde var — %s, sıklık sırası **#%s**." % (
             wi.word, _describe(wi), _fmt_int(wi.rank))
+    elif big is not None:
+        extra = " — Vikipedi'de **%s** kez geçiyor" % _fmt_int(big[2]) if big[1] == "w" else ""
+        text = "**Evet**, “%s” büyük sözlüğümde var (%s)%s." % (big[0], _SRC_LABEL.get(big[1], big[1]), extra)
     else:
         sug = suggest(x, 5)
         text = "**Hayır**, “%s” sözlüğümde yok." % x
@@ -861,6 +941,10 @@ def _lookup_reply(x: str, state: Optional[dict]) -> Reply:
 
 def _spell_reply(x: str, state: Optional[dict]) -> Reply:
     wi = info(x)
+    if wi is None and big_lookup(x) is not None:
+        big = big_lookup(x)
+        return _reply("“%s” **doğru yazılmış** — büyük sözlüğümde var (%s)." % (
+            big[0], _SRC_LABEL.get(big[1], big[1])), state, "spell", x)
     if wi is not None:
         text = "“%s” **doğru yazılmış** — sözlükte var (%s)." % (wi.word, _describe(wi))
         alts = [s for s in suggest(x, 4) if s != wi.word]

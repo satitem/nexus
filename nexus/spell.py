@@ -228,9 +228,11 @@ def _analyzable_strict(word: str) -> bool:
 
 
 def _biglex_contains(word: str) -> bool:
+    """Ek sözlükte mi? Vikipedi kaynaklı kelimeler için en az 10 geçiş: nadir biçimler arasında
+    yazım hataları da olabileceği için onlara "doğru" denmez."""
     try:
         from . import biglex
-        return biglex.contains(word)
+        return biglex.contains(word, min_count=10)
     except Exception:
         return False
 

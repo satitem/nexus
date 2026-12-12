@@ -24,6 +24,7 @@ SKILL_MODULES: Dict[str, str] = {
     "webgen": "nexus.webgen",
     "codegen": "nexus.codegen",
     "devtools": "nexus.devtools",
+    "wiki": "nexus.wiki",
     "webaccess": "nexus.webaccess",
     "vocab": "nexus.vocab60k",
 }
@@ -110,6 +111,15 @@ def dispatch(text: str, state: dict, model: NexusModel) -> Optional[Reply]:
                 vr = None
             if vr is not None:
                 return vr
+        # Açık bir bilgi sorusu ("X nedir / kimdir") ve yerel Vikipedi'de tam eşleşen madde varsa
+        wk = load("wiki")
+        if wk is not None:
+            try:
+                wr = wk.handle(text, state) or wk.lookup(text, require_exact=True)
+            except Exception:
+                wr = None
+            if wr is not None:
+                return wr
         mod = load(forced)
         if mod is None:
             return Reply("%s becerisi yüklenemedi: %s" % (model.name, _failed.get(forced, "bilinmeyen hata")),

@@ -31,7 +31,7 @@ from typing import Dict, List, Optional, Tuple
 BASE_RAM_MB = 19
 
 # Beceri adları (skills.SKILL_MODULES anahtarları) ve dağıtım sırası.
-CHAT_SKILLS: Tuple[str, ...] = ("video", "three_d", "webgen", "codegen", "devtools", "webaccess", "vocab")
+CHAT_SKILLS: Tuple[str, ...] = ("video", "three_d", "webgen", "codegen", "devtools", "wiki", "webaccess", "vocab")
 
 KIND_LABELS: Dict[str, str] = {"chat": "sohbet", "video": "video", "3d": "3B"}
 
@@ -41,6 +41,7 @@ SKILL_LABELS: Dict[str, str] = {
     "webgen": "sayfa",
     "codegen": "kod",
     "devtools": "araçlar",
+    "wiki": "vikipedi",
     "webaccess": "web",
     "vocab": "sözlük",
 }
@@ -126,7 +127,7 @@ MODELS: List[NexusModel] = [
         description=("Olgu tablosu + aritmetik + geliştirici araçları + 60.000 kelimelik sözlük. "
                      "Dosya üretmez; en hızlı, en az bellek."),
         kind="chat",
-        skills=("devtools", "vocab"),
+        skills=("devtools", "wiki", "vocab"),
         web_fallback=False,
         artifacts=False,
         examples=("200'ün %15'i", "base64 kodla: merhaba", "5 km kaç mil", "anagram: kitap"),

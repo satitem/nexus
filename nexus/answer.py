@@ -626,6 +626,15 @@ class AnswerEngine:
             if hits:
                 self._source = "kb"
                 return note + f"**{hits[0][1].heading}**\n{hits[0][1].body}"
+        # Yerel Vikipedi (internetsiz, tüm modeller)
+        try:
+            from . import wiki
+            wr = wiki.fallback(t, self.state)
+        except Exception:
+            wr = None
+        if wr is not None:
+            self._source = "wiki"
+            return wr.text
         if self.profile.web_fallback:
             try:
                 from . import webaccess
