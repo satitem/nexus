@@ -217,7 +217,8 @@ def generate(text: str, *, seconds: Optional[float] = None, fps: Optional[int] =
                     raise
                 notes.append("Yerine GIF üretildi.")
     if "png" in fmts and poster is not None:
-        if (out_w, out_h) != (w, h):
+        from ..foto.buyut import available
+        if (out_w, out_h) != (w, h) and available():
             import numpy as np
             from ..foto.buyut import to_4k
             from .encode import write_png_array
@@ -232,7 +233,7 @@ def generate(text: str, *, seconds: Optional[float] = None, fps: Optional[int] =
             write_png(folder / ("kare_%03d.png" % i), w, h, tl.frame(i))
         files["frames"] = folder
     spec.notes = notes
-    big = "mp4" in files or "png" in files
+    big = "mp4" in files     # 4K boyutu MP4'ün boyutudur (afiş numpy yoksa küçük kalabilir)
     return VideoResult(files=files, width=w, height=h, fps=spec.fps, frames=n,
                        seconds=spec.seconds, spec=spec, elapsed=round(time.perf_counter() - t0, 2),
                        notes=notes, out_width=out_w if big else w, out_height=out_h if big else h)

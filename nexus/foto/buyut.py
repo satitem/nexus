@@ -21,7 +21,16 @@ _SHARP_MIN = 240           # bundan küçük adımlarda keskinleştirme yok (pik
 _SHARP_MAX = 1100          # büyük adımlarda da yok: etkisi küçük, belleği çok
 _STRIP = 192               # son adımda bir seferde işlenen çıktı satırı
 
-__all__ = ["UHD", "to_4k", "resize", "target_size"]
+__all__ = ["UHD", "available", "to_4k", "resize", "target_size"]
+
+
+def available() -> bool:
+    """4K büyütücü numpy ister (pip install nexus-ai[sinir]); yoksa çıktı küçük boyutta kalır."""
+    try:
+        import numpy  # noqa: F401
+        return True
+    except ImportError:
+        return False
 
 
 def target_size(h: int, w: int, long_side: int = UHD) -> Tuple[int, int]:

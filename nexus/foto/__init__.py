@@ -323,6 +323,11 @@ def generate(text: str, *, n: Optional[int] = None, seed: Optional[int] = None,
     stem = Path(out_stem) if out_stem is not None else _default_stem(subject or text[:40])
     stem.parent.mkdir(parents=True, exist_ok=True)
     notes: List[str] = []
+    if uhd:
+        from .buyut import available
+        if not available():
+            uhd = False
+            notes.append("4K büyütme için numpy gerekli (pip install numpy); fotoğraf küçük boyutta kaldı.")
     net = None
     if use_net:
         from .. import neural as NN
