@@ -226,6 +226,17 @@ pip install --user --upgrade "git+https://github.com/satitem/nexus.git"
 
 Gereksinim: Python 3.8+. Terminal arayüzü için `rich`, `prompt_toolkit`, `pygments` (kurulumla gelir).
 
+## Kaggle'da çalıştır
+
+[![Kaggle'da aç](https://kaggle.com/static/images/open-in-kaggle.svg)](https://kaggle.com/kernels/welcome?src=https://github.com/satitem/nexus/blob/main/kaggle/nexus_kaggle.ipynb)
+
+`kaggle/nexus_kaggle.ipynb` defteri nexus'u GitHub'dan indirir, testleri çalıştırır, isteğe bağlı yerel
+Vikipedi'yi kurar ve `sor("...")` + etkileşimli sohbet verir. Kaggle'da *Settings → Internet: On* gerekir.
+Defter `python tools/make_kaggle_notebook.py` ile yeniden üretilir.
+
+**TPU/GPU notu:** nexus kural tabanlıdır (sinir ağı, tensör yok); TPU ya da GPU onu hızlandırmaz, her
+durumda işlemcide çalışır. *Accelerator: None* önerilir; TPU seçilirse TPU boşta kalır ve kota harcanır.
+
 ## Lisans
 **CC0 1.0 Universal — "No Rights Reserved"** (kamu malı): nexus'un kodunu istediğin gibi
 kullanabilir, değiştirebilir, dağıtabilirsin; izin ya da atıf gerekmez — bkz. [LICENSE](LICENSE).
