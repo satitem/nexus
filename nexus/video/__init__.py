@@ -2,13 +2,14 @@
 
 Dürüst not: bu bir sinir ağı değildir. Türkçe (ve İngilizce) istem, kapalı ama geniş bir
 sözlükle (ortamlar, hava olayları, nesneler, yazılar, kamera ve stil) çözümlenir; sahneler
-kurallarla canlandırılır ve GIF89a (ffmpeg varsa MP4) olarak kodlanır.
+kurallarla canlandırılır ve MP4 (H.264, ffmpeg ile) olarak kodlanır. GIF89a yalnızca istemde
+"gif" geçerse, --gif verilirse ya da ffmpeg bulunamazsa üretilir.
 
     from nexus import video
     sonuc = video.generate("gün batımında denizde yüzen bir tekne")
-    print(sonuc.files["gif"])
+    print(sonuc.files["mp4"])
 
-Komut satırı: python -m nexus.video "istem" [--saniye 5] [--mp4] ...
+Komut satırı: python -m nexus.video "istem" [--saniye 5] [--gif] ...
 """
 
 from __future__ import annotations
@@ -79,19 +80,64 @@ def _apply_options(spec: VideoSpec, seconds: Optional[float], fps: Optional[int]
         spec.seed = int(seed) & 0x7FFFFFFF
 
 
+class _GifOut:
+    """GIF çıktısı: paleti birkaç örnek kareden kurar (bellekte yalnızca onlar tutulur),
+    kareleri sırayla yazar; yarıda kalırsa dosyayı siler."""
+
+    def __init__(self, path: Path, tl, spec: VideoSpec) -> None:
+        from .gif import GifWriter, Keyer, Quantizer, frame_delays, histogram, median_cut
+        n = tl.n
+        dither = 0.0 if spec.style in ("pixel",) else 8.0
+        self.keyer = Keyer(spec.width, spec.height, dither=dither)
+        samples = sorted({int(round(k * (n - 1) / max(1, PALETTE_SAMPLES - 1)))
+                          for k in range(PALETTE_SAMPLES)})
+        hist: Counter = Counter()
+        for i in samples:
+            histogram(self.keyer.keys(tl.frame(i), dither=False), hist, step=2)
+        palette = median_cut(hist, 255) or [(0, 0, 0)]
+        self.quant = Quantizer(palette)
+        self.delays = frame_delays(n, spec.fps)
+        self.path = Path(path)
+        self.fp = open(self.path, "wb")
+        try:
+            self.writer = GifWriter(self.fp, spec.width, spec.height, palette)
+        except BaseException:
+            self.abort()
+            raise
+
+    def add(self, i: int, rgb: bytes) -> None:
+        self.writer.add(self.quant.indices(self.keyer.keys(rgb)), self.delays[i])
+
+    def close(self) -> Path:
+        try:
+            self.writer.close()
+        finally:
+            self.fp.close()
+        return self.path
+
+    def abort(self) -> None:
+        self.fp.close()
+        try:
+            self.path.unlink()             # yarım dosya bırakma
+        except OSError:
+            pass
+
+
 def _default_stem(title: str) -> Path:
     from ..paths import unique_stem
     return unique_stem("video", title or "nexus-video", (".gif", ".mp4", ".png"))
 
 
 def generate(text: str, *, seconds: Optional[float] = None, fps: Optional[int] = None,
-             size: Optional[Tuple[int, int]] = None, formats: Sequence[str] = ("gif", "png"),
+             size: Optional[Tuple[int, int]] = None, formats: Sequence[str] = ("mp4", "png"),
              out_stem: Optional[Path] = None, seed: Optional[int] = None,
              progress: Optional[Callable[[int, int], None]] = None) -> VideoResult:
-    """İstemden video üretir. Dosyalar `out_stem` + uzantı olarak yazılır."""
+    """İstemden video üretir. Dosyalar `out_stem` + uzantı olarak yazılır.
+
+    Varsayılan MP4 + PNG afiş. GIF istemde "gif" geçerse ya da `formats` içindeyse üretilir;
+    ffmpeg yoksa ya da MP4 yazılamazsa video GIF olarak verilir."""
     from .compose import Timeline
     from .encode import Mp4Writer, write_png
-    from .gif import GifWriter, Keyer, Quantizer, frame_delays, histogram, median_cut
 
     t0 = time.perf_counter()
     spec = parse(text)
@@ -99,8 +145,10 @@ def generate(text: str, *, seconds: Optional[float] = None, fps: Optional[int] =
     fmts = [f.lower() for f in formats]
     if spec.want_mp4 and "mp4" not in fmts:
         fmts.append("mp4")
-    if "gif" not in fmts and "mp4" not in fmts:
+    if spec.want_gif and "gif" not in fmts:
         fmts.append("gif")
+    if "gif" not in fmts and "mp4" not in fmts:
+        fmts.append("mp4")
     notes: List[str] = list(spec.notes)
     stem = Path(out_stem) if out_stem is not None else _default_stem(spec.title)
     stem.parent.mkdir(parents=True, exist_ok=True)
@@ -109,65 +157,59 @@ def generate(text: str, *, seconds: Optional[float] = None, fps: Optional[int] =
     w, h = spec.width, spec.height
     files: Dict[str, Path] = {}
 
-    # 1) palet: birkaç örnek kareden (bellekte yalnızca bunlar tutulur)
-    dither = 0.0 if spec.style in ("pixel",) else 8.0
-    keyer = Keyer(w, h, dither=dither)
-    samples = sorted({int(round(k * (n - 1) / max(1, PALETTE_SAMPLES - 1))) for k in range(PALETTE_SAMPLES)})
-    hist: Counter = Counter()
-    for i in samples:
-        histogram(keyer.keys(tl.frame(i), dither=False), hist, step=2)
-    palette = median_cut(hist, 255) or [(0, 0, 0)]
-    quant = Quantizer(palette)
-
-    # 2) kareleri sırayla üret ve kodla
-    gif_path = Path(str(stem) + ".gif") if "gif" in fmts else None
+    # 1) MP4 kodlayıcı (ffmpeg); yoksa video GIF olur
     mp4_writer = None
-    mp4_path = Path(str(stem) + ".mp4")
     if "mp4" in fmts:
         ff = ffmpeg_path()
         if ff:
-            mp4_writer = Mp4Writer(mp4_path, w, h, spec.fps, ff)
+            mp4_writer = Mp4Writer(Path(str(stem) + ".mp4"), w, h, spec.fps, ff)
+            if mp4_writer.proc is None:
+                notes.append("MP4 yazılamadı (%s); GIF üretildi." % mp4_writer.error)
+                mp4_writer = None
         else:
-            notes.append("MP4 için ffmpeg gerekli; GIF üretildi.")
-            if gif_path is None:
-                gif_path = Path(str(stem) + ".gif")
+            notes.append("MP4 için ffmpeg bulunamadı; GIF üretildi.")
+        if mp4_writer is None and "gif" not in fmts:
+            fmts.append("gif")
+
+    # 2) kareleri sırayla üret ve kodla (GIF paleti yalnızca GIF gerekirse kurulur)
+    gif = _GifOut(Path(str(stem) + ".gif"), tl, spec) if "gif" in fmts else None
     poster_i = n // 2
     poster: Optional[bytes] = None
-    delays = frame_delays(n, spec.fps)
-    gif_fp = open(gif_path, "wb") if gif_path is not None else None
     try:
-        writer = GifWriter(gif_fp, w, h, palette) if gif_fp is not None else None
         for i in range(n):
             rgb = tl.frame(i)
             if i == poster_i:
                 poster = rgb
-            if writer is not None:
-                writer.add(quant.indices(keyer.keys(rgb)), delays[i])
+            if gif is not None:
+                gif.add(i, rgb)
             if mp4_writer is not None:
                 mp4_writer.write(rgb)
             if progress is not None:
                 progress(i + 1, n)
-        if writer is not None:
-            writer.close()
+        if gif is not None:
+            files["gif"] = gif.close()
     except BaseException:
-        if gif_fp is not None:
-            gif_fp.close()
-            try:
-                gif_path.unlink()          # yarım dosya bırakma
-            except OSError:
-                pass
+        if gif is not None:
+            gif.abort()
         if mp4_writer is not None:
             mp4_writer.abort()
         raise
-    if gif_fp is not None:
-        gif_fp.close()
-        files["gif"] = gif_path
     if mp4_writer is not None:
         out = mp4_writer.close()
         if out is not None:
             files["mp4"] = out
-        elif mp4_writer.error:
-            notes.append("MP4 yazılamadı: %s" % mp4_writer.error)
+        else:
+            notes.append("MP4 yazılamadı: %s" % (mp4_writer.error or "bilinmeyen hata"))
+            if "gif" not in files:         # video hiç kalmasın diye GIF'e dön (kareler aynı)
+                gif = _GifOut(Path(str(stem) + ".gif"), tl, spec)
+                try:
+                    for i in range(n):
+                        gif.add(i, tl.frame(i))
+                    files["gif"] = gif.close()
+                except BaseException:
+                    gif.abort()
+                    raise
+                notes.append("Yerine GIF üretildi.")
     if "png" in fmts and poster is not None:
         files["png"] = write_png(Path(str(stem) + ".png"), w, h, poster)
     if "frames" in fmts:
@@ -208,8 +250,8 @@ def capabilities() -> str:
     lines = ["**nexus-video neler yapabilir?**", "",
              "Kurallarla çalışan prosedürel bir metinden-videoya motorudur; görüntüyü üreten bir sinir ağı değildir "
              "(isteğe bağlı küçük ağı yalnızca anlaşılmayan kelimeleri sözlüğe eşler). "
-             "İstemi aşağıdaki sözlükle çözümler, sahneyi katman katman canlandırır ve GIF "
-             "(ffmpeg varsa MP4) üretir.", ""]
+             "İstemi aşağıdaki sözlükle çözümler, sahneyi katman katman canlandırır ve MP4 "
+             "üretir (istemde \"gif\" geçerse ya da ffmpeg yoksa GIF).", ""]
     for cat, title in _CAT_TITLES:
         items = groups.get(cat)
         if items:
@@ -220,7 +262,7 @@ def capabilities() -> str:
     lines += [
         "- **Birden çok çekim:** \"önce gün doğuyor, sonra kuşlar uçuyor\" (sonra / ardından / en sonunda)",
         "- **Biçim:** varsayılan 4 sn · 12 fps · 320×180; \"kare\", \"dikey\", \"hd\", \"640x360\", "
-        "\"5 saniyelik\", \"24 fps\", \"mp4\"",
+        "\"5 saniyelik\", \"24 fps\", \"gif olarak\"",
         "- **Yazı:** tırnak içindeki metin başlık olur (Türkçe harfler desteklenir)",
         "", "**Örnekler:** \"gün batımında denizde yüzen bir tekne\" · \"dönen kırmızı küp\" · "
         "\"gece şehirde yağmur, sonra gökkuşağı\" · \"'Merhaba Dünya' yazısı neon\"",
@@ -271,9 +313,9 @@ def handle(text: str, state: Optional[dict] = None) -> Optional[Reply]:
     if state.get("artifacts.disabled"):
         return Reply("Bu modda dosya üretilmiyor; video için **nexus-video** modelini ya da "
                      "tekli sohbeti kullan.", source="video")
-    formats = ["gif", "png"]
-    if state.get("video.mp4"):
-        formats.append("mp4")
+    formats = ["mp4", "png"]
+    if state.get("video.gif"):
+        formats.append("gif")
     text, nnote = _neural_retry(text)
     try:
         res = generate(text, formats=formats, progress=state.get("video.progress"))

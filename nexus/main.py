@@ -361,7 +361,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--kod", metavar="ISTEK", help="nexus-code ile tek bir kod isteği yanıtla")
     p.add_argument("--video", metavar="ISTEK", help="video üret (nexus-video) ve çık")
     p.add_argument("--saniye", type=float, help="--video (en çok 12) ya da --muzik (en çok 180) için süre")
-    p.add_argument("--mp4", action="store_true", help="--video için ffmpeg varsa MP4 de üret")
+    p.add_argument("--gif", action="store_true", help="--video için MP4'e ek olarak GIF de üret")
+    p.add_argument("--mp4", action="store_true", help=argparse.SUPPRESS)  # eski: MP4 artık varsayılan
     p.add_argument("--3d", dest="model3d", metavar="ISTEK", help="3B model üret (nexus-3d) ve çık")
     p.add_argument("--muzik", metavar="ISTEK", help="şarkı üret (nexus-musix: WAV/MP3/MIDI/güfte) ve çık")
     p.add_argument("--sayfa", metavar="ISTEK", help="web sayfası üret ve çık")
@@ -389,7 +390,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         ui.show_reply(Reply(codegen.language_table(tc), source="codegen"))
         return 0
     if args.video:
-        opts = {"seconds": args.saniye, "formats": ("gif", "png") + (("mp4",) if args.mp4 else ())}
+        opts = {"seconds": args.saniye, "formats": ("mp4", "png") + (("gif",) if args.gif else ())}
         return _one_shot("nexus-video", "video.force", "video", args.video, **opts)
     if args.model3d:
         return _one_shot("nexus-3d", "3d.force", "three_d", args.model3d)

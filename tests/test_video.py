@@ -6,6 +6,7 @@ import os
 import random
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -85,6 +86,9 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(video.parse("eski film stilinde çöp adam").style, "oldfilm")
         self.assertEqual(video.parse("piksel stilde araba").style, "pixel")
         self.assertTrue(video.parse("mp4 olarak deniz videosu").want_mp4)
+        self.assertTrue(video.parse("deniz gifi yap").want_gif)
+        self.assertTrue(video.parse("gif olarak havai fişek").want_gif)
+        self.assertFalse(video.parse("deniz videosu yap").want_gif)
 
     def test_limits(self) -> None:
         spec = video.parse("30 saniyelik deniz")
@@ -166,6 +170,38 @@ class GenerateTest(TempOut):
                               "-show_entries", "stream=width,height,nb_read_frames", "-of", "csv=p=0",
                               str(mp4)], capture_output=True, text=True, timeout=60).stdout.strip()
         self.assertEqual(out.split(",")[:2], ["96", "54"])
+
+    def _env(self, value):
+        old = os.environ.get("NEXUS_FFMPEG")
+        os.environ["NEXUS_FFMPEG"] = value
+        self.addCleanup(lambda: os.environ.pop("NEXUS_FFMPEG", None) if old is None
+                        else os.environ.__setitem__("NEXUS_FFMPEG", old))
+
+    def test_default_is_mp4_without_gif(self) -> None:
+        if not video.ffmpeg_path():
+            self.skipTest("ffmpeg yok")
+        res = video.generate("zıplayan kırmızı top", out_stem=Path(self.tmp) / "v", **SMALL)
+        self.assertEqual(sorted(res.files), ["mp4", "png"], res.notes)
+        self.assertTrue(res.files["mp4"].read_bytes()[4:8] == b"ftyp")
+        self.assertFalse((Path(self.tmp) / "v.gif").exists())
+        both = video.generate("zıplayan kırmızı top gif olarak", out_stem=Path(self.tmp) / "g", **SMALL)
+        self.assertEqual(sorted(both.files), ["gif", "mp4", "png"], both.notes)
+
+    def test_no_ffmpeg_falls_back_to_gif(self) -> None:
+        self._env(str(Path(self.tmp) / "ffmpeg-yok.exe"))
+        res = video.generate("deniz", out_stem=Path(self.tmp) / "v", **SMALL)
+        self.assertEqual(sorted(res.files), ["gif", "png"])
+        self.assertTrue(res.files["gif"].read_bytes().startswith(b"GIF89a"))
+        self.assertTrue(any("ffmpeg bulunamadı" in n for n in res.notes), res.notes)
+
+    def test_failing_ffmpeg_falls_back_to_gif(self) -> None:
+        self._env(sys.executable)          # ffmpeg seçeneklerini anlamaz, hata verip çıkar
+        res = video.generate("deniz", out_stem=Path(self.tmp) / "v", **SMALL)
+        self.assertNotIn("mp4", res.files)
+        self.assertFalse((Path(self.tmp) / "v.mp4").exists())
+        self.assertTrue(res.files["gif"].read_bytes().startswith(b"GIF89a"))
+        self.assertEqual(len(G.decode(res.files["gif"].read_bytes()).frames), res.frames)
+        self.assertTrue(any("Yerine GIF" in n for n in res.notes), res.notes)
 
 
 class HandleTest(TempOut):

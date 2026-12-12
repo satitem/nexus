@@ -30,7 +30,7 @@ LOGO = r"""
 COMMANDS = {
     "/calistir": "Son üretilen kodu bu bilgisayarda çalıştırır (/run · -y onaysız)",
     "/diller": "35 programlama dilini ve kurulu derleyicileri listeler (/langs)",
-    "/video": "Metinden video üretir: /video gün batımında tekne (GIF, ffmpeg varsa MP4)",
+    "/video": "Metinden video üretir: /video gün batımında tekne (MP4; \"gif\" yazarsan GIF de)",
     "/3d": "Metinden 3B model üretir: /3d bir masa ve dört sandalye (OBJ, STL, glTF, HTML)",
     "/muzik": "Makam ve usulle şarkı besteler: /muzik hicaz aksak hüzünlü (MP3/WAV, MIDI, güfte)",
     "/sayfa": "Tek dosyalık web sayfası üretir: /sayfa portföy sitesi (/page)",

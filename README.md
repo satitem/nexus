@@ -84,7 +84,7 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
 | 2 | `nexus-core 0.2` | sohbet | tüm beceriler (varsayılan); web yalnızca açıkça istenince |
 | 3 | `nexus-code 0.2` | sohbet | 35 dilde kod; yerelde cevap yoksa (web açıksa) Vikipedi'ye bakar |
 | 4 | `nexus-deep 0.2` | sohbet | en geniş kart araması + web yedeği |
-| 5 | `nexus-video` | video | her mesaj bir video istemi → GIF (ffmpeg varsa MP4) + PNG afiş |
+| 5 | `nexus-video` | video | her mesaj bir video istemi → MP4 + PNG afiş (istemde "gif" geçerse GIF de) |
 | 6 | `nexus-3d` | 3B | her mesaj bir 3B istem → OBJ+MTL, STL, glTF, PNG, HTML görüntüleyici |
 | 7 | `nexus-musix` | müzik | her mesaj bir şarkı istemi → makam + usul + güfte; MP3 (ffmpeg varsa) / WAV, MIDI, güfte (.lrc) |
 
@@ -113,7 +113,7 @@ USB'den: `terminal.bat` (çıktılar USB'deki `ciktilar` klasörüne yazılır).
 |---|---|
 | `/calistir` | Son üretilen kodu bu bilgisayarda çalıştırır (onay ister; `-y` onaysız) |
 | `/diller` | 35 dili ve kurulu derleyicileri listeler |
-| `/video <istek>` | Video üretir (GIF, ffmpeg varsa MP4) |
+| `/video <istek>` | Video üretir (MP4; "gif" yazılırsa GIF de) |
 | `/3d <istek>` | 3B model üretir |
 | `/muzik <istek>` | Şarkı besteler: makam, usul, tempo, çalgı, güfte (MP3/WAV, MIDI, .lrc) |
 | `/sayfa <istek>` | Web sayfası üretir |
@@ -188,7 +188,8 @@ kod senin kullanıcı yetkilerinle çalışır, güvenmediğin kodu çalıştır
   roket, kuş, balık, çöp adam...; tırnak içindeki yazılar; kamera hareketleri; piksel, neon, eski
   film, sinematik stiller; "önce..., sonra..." ile çoklu çekim; nexus-3d ile 3B çekimler) ve
   sahneyi kare kare çizer. Varsayılan 4 sn · 12 fps · 320×180; en çok 12 sn, 24 fps, 640×360.
-  MP4 için `ffmpeg` gerekir (yoksa GIF üretilir).
+  Çıktı MP4'tür (H.264, `ffmpeg` gerekir); istemde "gif" geçerse ya da `--gif` verilirse GIF de
+  üretilir. ffmpeg bulunamazsa video GIF olarak verilir.
 - **nexus-3d**: 65 şekil/nesne (küp, küre, simit, dişli çark, merdiven, vazo, ev, ağaç, masa,
   sandalye, roket, robot, kale, satürn, labirent, şehir, arazi, molekül, DNA, 3B yazı...),
   sayılar, renkler, boyutlar ve yerleşimler. STL'de 1 birim = 1 cm.

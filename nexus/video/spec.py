@@ -74,6 +74,7 @@ class VideoSpec:
     notes: List[str] = field(default_factory=list)
     speed: float = 1.0
     want_mp4: bool = False
+    want_gif: bool = False
     prompt: str = ""
 
     @property

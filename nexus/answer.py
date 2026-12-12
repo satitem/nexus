@@ -88,7 +88,7 @@ KB: List[Entry] = [
           "(base64, hash, regex, birim çevirme, alt ağ, cron...), 400'ü aşkın bilgi kartı, "
           "60.000 kelimelik sözlük, morfem analizi (/morph), aritmetik, web araması ve sayfa "
           "özetleme (/web), tek dosyalık web sayfaları (/sayfa), 3B modeller (/3d: OBJ, STL, "
-          "glTF) ve videolar (/video: GIF, MP4). `/help` tüm komutları gösterir."),
+          "glTF) ve videolar (/video: MP4, istenirse GIF). `/help` tüm komutları gösterir."),
     Entry("sinir", ("sinirlarin", "ne bilmiyorsun", "limitlerin", "ne kadar zekisin"),
           "Dürüst cevap: ana motorum bir Transformer ya da büyük dil modeli değil. Cevaplarımı "
           "kurallar, bilgi kartları, sözlük ve şablonlardan derliyorum. Her modelin isteğe bağlı, "

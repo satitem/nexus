@@ -58,7 +58,10 @@ class CliTest(unittest.TestCase):
     def test_one_shot_video(self) -> None:
         rc, out, err = run_cli(["--video", "havai fişek", "--saniye", "1"], env_extra=self.env)
         self.assertEqual(rc, 0, err)
-        self.assertTrue(list(Path(self.tmp, "video").glob("*.gif")))
+        made = [p.suffix for p in Path(self.tmp, "video").iterdir()]
+        self.assertTrue(".mp4" in made or ".gif" in made, made)    # MP4 (ffmpeg yoksa GIF)
+        if shutil.which("ffmpeg"):
+            self.assertNotIn(".gif", made)
 
     def test_piped_chat(self) -> None:
         script = "\n".join(["merhaba", "/web kapat", "python da faktoriyel yaz", "/calistir -y",

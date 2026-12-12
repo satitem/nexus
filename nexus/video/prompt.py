@@ -497,6 +497,7 @@ def _parse_globals(full: str, folded: str, spec: VideoSpec, notes: List[str]) ->
         sp = 0.4
     spec.speed = sp
     spec.want_mp4 = bool(re.search(r"\bmp4\b|\bmp 4\b", folded))
+    spec.want_gif = bool(re.search(r"\bgif\w*", folded))
 
 
 def _durations(folded: str) -> List[Tuple[float, bool, int, int]]:

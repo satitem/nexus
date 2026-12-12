@@ -27,12 +27,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     from ..paths import slugify
 
     ap = argparse.ArgumentParser(prog="python -m nexus.video",
-                                 description="nexus-video: prosedürel metinden videoya (GIF / MP4)")
+                                 description="nexus-video: prosedürel metinden videoya (MP4, istenirse GIF)")
     ap.add_argument("istem", nargs="*", help="video istemi, ör. \"gece yağmurlu şehir\"")
     ap.add_argument("--saniye", type=float, help="süre (en çok 12)")
     ap.add_argument("--fps", type=int, help="kare/saniye (en çok 24)")
     ap.add_argument("--boyut", type=_size, help="GENxYÜK, ör. 480x270 (en çok 640x360)")
-    ap.add_argument("--mp4", action="store_true", help="ffmpeg varsa MP4 de üret")
+    ap.add_argument("--gif", action="store_true", help="MP4'e ek olarak GIF de üret")
+    ap.add_argument("--mp4", action="store_true", help=argparse.SUPPRESS)   # eski seçenek: MP4 artık varsayılan
     ap.add_argument("--kareler", action="store_true", help="her kareyi PNG olarak da kaydet")
     ap.add_argument("--cikti", help="çıktı klasörü (varsayılan: nexus-ciktilar/video)")
     ap.add_argument("--tohum", type=int, help="rastgelelik tohumu (aynı tohum = aynı video)")
@@ -47,7 +48,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.print_usage()
         print("Bir istem yaz, ör.: python -m nexus.video \"gün batımında denizde tekne\"")
         return 2
-    formats = ["gif", "png"] + (["mp4"] if args.mp4 else []) + (["frames"] if args.kareler else [])
+    formats = ["mp4", "png"] + (["gif"] if args.gif else []) + (["frames"] if args.kareler else [])
     out_stem = None
     if args.cikti:
         folder = Path(args.cikti).expanduser()
