@@ -15,6 +15,14 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
  ╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝
 ```
 
+## 1.7.0'da neler yeni?
+
+- **nexus-musix:** Türkçe şarkı modeli — makam ve usule uygun beste, sözler; WAV + MP3 + MIDI (`/muzik`).
+- **nexus-foto:** Türkçe istemden fotoğraf üreten kendi sinir ağı (CIFAR-10/100'deki 110 konu, `/foto`).
+- **4K çıktı:** fotoğraflar 3840×3840, video MP4'ü ve afişi 3840×2160 olarak yazılır (kurallı
+  Lanczos büyütücü + keskinleştirme; `--kucuk` ile eski boyut).
+- **Sekiz model**, hepsi `pip install --upgrade git+https://github.com/satitem/nexus.git` ile güncellenir.
+
 ## 1.6.0'da neler yeni?
 
 - **Her modelin kendi sinir ağı — sıfırdan:** sekiz modelin her biri için ~10,8 milyon parametreli
