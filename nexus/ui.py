@@ -62,7 +62,7 @@ def models_table(current: Optional[str] = None) -> Table:
         mark = " ◀" if m.key == current else ""
         t.add_row(
             str(i),
-            f"[bold]{m.key}[/bold]{mark}",
+            f"[bold]{m.display}[/bold]{mark}",
             m.kind_label,
             m.subsystems,
             f"~{m.ram_mb} MB",
@@ -87,7 +87,7 @@ def _arrow_select(default_index: int = 0) -> Optional[int]:
         for n, m in enumerate(MODELS):
             sel = n == state["i"]
             style = "reverse bold" if sel else ""
-            lines.append((style, f" {'❯' if sel else ' '} {n + 1}. {m.key:<12} {m.tagline} "))
+            lines.append((style, f" {'❯' if sel else ' '} {n + 1}. {m.display:<15} {m.tagline} "))
             lines.append(("", "\n"))
         return lines
 
@@ -139,7 +139,7 @@ def select_model(current: Optional[str] = None) -> Optional[NexusModel]:
         model = get_model(choice or str(default + 1))
 
     if model:
-        console.print(f"[green]✓ Seçilen model:[/green] [bold]{model.key}[/bold]")
+        console.print(f"[green]✓ Seçilen model:[/green] [bold]{model.display}[/bold]")
         console.print(f"[dim]{ram_note(model)}[/dim]\n")
 
     return model

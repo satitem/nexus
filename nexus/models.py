@@ -4,7 +4,7 @@ nexus hiçbir dış LLM kullanmaz. Buradaki altı model, nexus'un kendi yerel mo
 yapılandırmalarıdır: hangi alt sistemlerin ve becerilerin devreye gireceğini, aramanın kaç
 adayı değerlendireceğini ve yanıtın ne kadar ayrıntılı olacağını belirlerler.
 
-Sohbet modelleri (nexus-mini, nexus-core, nexus-code, nexus-deep) aynı çekirdeği paylaşır:
+Sohbet modelleri (nexus-mini, nexus-core, nexus-code, nexus-deep — hepsi 0.2) aynı çekirdeği paylaşır:
   * olgu tablosu   (facts.py — 660 kayıt)
   * bilgi kartları (answer.py — 57 klasik kart + nexus/kb — 345 kart = 402 kart)
   * morfoloji      (morphology.py — 1540 Türkçe + 521 İngilizce kök)
@@ -23,6 +23,7 @@ sonraki yaklaşık kalıcı RSS değeridir.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
@@ -68,6 +69,13 @@ class NexusModel:
     web_fallback: bool = False              # yerelde cevap yoksa webaccess.fallback denenebilir
     artifacts: bool = True                  # dosya üretebilir (kod dosyası, sayfa, 3B, video)
     examples: Tuple[str, ...] = ()          # arayüzler için örnek istemler
+    version: str = ""                       # model sürümü (sohbet modelleri 0.2); ad yanında gösterilir
+    spell_depth: int = 1                    # yazım düzeltme derinliği: 1 = tek harf hatası, 2 = iki harfe kadar
+
+    @property
+    def display(self) -> str:
+        """Görünen ad: 'nexus-code 0.2' (sürümsüz modellerde yalnız anahtar)."""
+        return f"{self.key} {self.version}" if self.version else self.key
 
     @property
     def subsystems(self) -> str:
@@ -104,7 +112,7 @@ class NexusModel:
 MODELS: List[NexusModel] = [
     NexusModel(
         key="nexus-mini",
-        name="nexus-mini",
+        name="nexus-mini 0.2",
         tagline="Hızlı olgu motoru",
         ram_mb=41,
         speed="★★★★★",
@@ -122,10 +130,12 @@ MODELS: List[NexusModel] = [
         web_fallback=False,
         artifacts=False,
         examples=("200'ün %15'i", "base64 kodla: merhaba", "5 km kaç mil", "anagram: kitap"),
+        version="0.2",
+        spell_depth=1,
     ),
     NexusModel(
         key="nexus-core",
-        name="nexus-core",
+        name="nexus-core 0.2",
         tagline="Dengeli tam motor",
         ram_mb=67,
         speed="★★★★☆",
@@ -145,10 +155,12 @@ MODELS: List[NexusModel] = [
         artifacts=True,
         examples=("python'da fibonacci yaz", "hesap makinesi sitesi yap", "3d kırmızı küp yap",
                   "react nedir"),
+        version="0.2",
+        spell_depth=2,
     ),
     NexusModel(
         key="nexus-code",
-        name="nexus-code",
+        name="nexus-code 0.2",
         tagline="35 dilde kod ve komut modu",
         ram_mb=67,
         speed="★★★★☆",
@@ -167,10 +179,12 @@ MODELS: List[NexusModel] = [
         artifacts=True,
         examples=("rust'ta for döngüsü", "go ve rust farkı", "java'da asal sayı bulan program yaz",
                   "hangi dilleri biliyorsun"),
+        version="0.2",
+        spell_depth=2,
     ),
     NexusModel(
         key="nexus-deep",
-        name="nexus-deep",
+        name="nexus-deep 0.2",
         tagline="Derin çözümleme",
         ram_mb=67,
         speed="★★★☆☆",
@@ -189,6 +203,8 @@ MODELS: List[NexusModel] = [
         artifacts=True,
         examples=("dijkstra algoritması nasıl çalışır", "kubernetes nedir", "CORS hatası",
                   "SOLID prensipleri"),
+        version="0.2",
+        spell_depth=2,
     ),
     NexusModel(
         key="nexus-video",
@@ -256,6 +272,7 @@ def get_model(key_or_index: str) -> Optional[NexusModel]:
     if s.isdigit():
         i = int(s) - 1
         return MODELS[i] if 0 <= i < len(MODELS) else None
+    s = re.sub(r"[\s-]*v?0\.2$", "", s)          # "nexus-code 0.2", "deep-0.2" -> sürümsüz anahtar
     s = _ALIASES.get(s, s)
     for m in MODELS:
         if s in (m.key, m.key.replace("nexus-", ""), m.name.lower()):

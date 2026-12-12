@@ -557,17 +557,32 @@ class AnswerEngine:
             return Reply("Boş mesaj geldi. Bir soru, bir kelime ya da bir aritmetik ifade yaz; "
                          "cevaplarım.", source="engine")
         reply: Optional[Reply] = None
-        try:
-            from . import skills
-            reply = skills.dispatch(t, self.state, self.profile)
-        except Exception:   # dağıtıcı hatası klasik motoru engellemesin
-            reply = None
+        note = ""
+        routed = t
+        attempts = [t]
+        if self.profile.kind == "chat":
+            # Yazım hatası varsa önce düzeltilmiş metin denenir ("rsut'ta fibonacci yaz").
+            fixed, fixes = self._spell(t)
+            if fixes:
+                note = "_Yazım düzeltildi: **%s**_\n\n" % fixed
+                routed = fixed
+                attempts = [fixed, t]
+        for k, attempt in enumerate(attempts):
+            try:
+                from . import skills
+                reply = skills.dispatch(attempt, self.state, self.profile)
+            except Exception:   # dağıtıcı hatası klasik motoru engellemesin
+                reply = None
+            if reply is not None:
+                if note and k == 0:
+                    reply = Reply(note + reply.text, artifacts=reply.artifacts, source=reply.source)
+                break
         if reply is None:
             self._source = "engine"
             self._extra = None
-            text_out = self._route(t)
+            text_out = self._route(routed)
             arts = list(self._extra.artifacts) if self._extra is not None else []
-            reply = Reply(text_out, artifacts=arts, source=self._source)
+            reply = Reply(note + text_out, artifacts=arts, source=self._source)
         self.history.append((t, reply.text))
         del self.history[:-200]
         self.last_reply = reply
@@ -585,13 +600,16 @@ class AnswerEngine:
             body += f"\n\n**İlgili** — *{hits[1][1].heading}*: {hits[1][1].body}"
         return body
 
+    def _spell(self, t: str) -> Tuple[str, List[Tuple[str, str]]]:
+        try:
+            from . import spell
+            return spell.correct(t, depth=max(1, self.profile.spell_depth))
+        except Exception:
+            return t, []
+
     def _rescue(self, t: str) -> Optional[str]:
         """Düşük güvenli çıkıştan önce: yazım düzeltmesiyle yeniden dene, sonra (açıksa) web."""
-        try:
-            from . import vocab60k
-            fixed, changes = vocab60k.correct_query(t)
-        except Exception:
-            fixed, changes = t, []
+        fixed, changes = self._spell(t)
         if changes and fixed.strip() and fixed != t:
             note = "_Bunu mu demek istediniz: **%s**?_\n\n" % fixed
             r: Optional[Reply] = None

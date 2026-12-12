@@ -160,7 +160,29 @@ class WebFallbackTest(EngineBase):
 
     def test_spell_correction_retry(self) -> None:
         r = self.engine().answer_ex("pyhton nedir")
-        self.assertIn("Bunu mu demek istediniz", r.text)
+        self.assertIn("Yazım düzeltildi", r.text)
+        self.assertEqual(r.source, "codegen")
+
+    def test_spell_correction_in_every_model(self) -> None:
+        cases = [("nexus-core", "rsut ta fibonacci yaz", "codegen", "Rust"),
+                 ("nexus-code", "kotiln de for dongusu", "codegen", "Kotlin"),
+                 ("nexus-deep", "kubernets nedir", "kb", "Kubernetes"),
+                 ("nexus-mini", "merhabaaa", "engine", "Merhaba"),
+                 ("nexus-3d", "kırmızı küpp", "3d", "Kırmızı küp"),
+                 ("nexus-video", "dennizde tekne", "video", "deniz")]
+        for key, text, src, needle in cases:
+            with self.subTest(model=key, text=text):
+                r = self.engine(key).answer_ex(text)
+                self.assertEqual(r.source, src, r.text[:120])
+                self.assertIn("Yazım düzeltildi", r.text)
+                self.assertIn(needle, r.text)
+
+    def test_vocab_questions_in_forced_models(self) -> None:
+        for key in ("nexus-video", "nexus-3d"):
+            with self.subTest(model=key):
+                r = self.engine(key).answer_ex("kaç kelime biliyorsun")
+                self.assertEqual(r.source, "vocab")
+                self.assertFalse(r.artifacts)
 
 
 if __name__ == "__main__":

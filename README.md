@@ -189,12 +189,7 @@ pip install --user --upgrade "git+https://github.com/satitem/nexus.git"
 Gereksinim: Python 3.8+. Terminal arayüzü için `rich`, `prompt_toolkit`, `pygments` (kurulumla gelir).
 
 ## Lisans
-MIT — bkz. [LICENSE](LICENSE)
-
-
-## Kelime bankası ve lisans
-- `nexus/data/wordbank/` altında 150.000 benzersiz Türkçe kelime, kök ve ek zinciri bilgisi `.json.gz` parçaları halinde tutulur.
-- Kayıt alanları: `kelime`, `kök`, `ekler` (ör. `ev-len-dir-ecek-ler`), `tür`.
-- Kaynak: Kaikki.org Turkish Wiktionary dökümü — https://kaikki.org/dictionary/Turkish/
-- Lisans: Wiktionary verisi **CC BY-SA 3.0 / GFDL**.
-- Dağıtım özeti ve sayımlar: `nexus/data/wordbank/metadata.json`.
+**CC0 1.0 Universal — "No Rights Reserved"** (kamu malı): nexus'un kodunu istediğin gibi
+kullanabilir, değiştirebilir, dağıtabilirsin; izin ya da atıf gerekmez — bkz. [LICENSE](LICENSE).
+Başka kaynaklardan türetilmiş veri dosyaları (Vikisözlük, Vikipedi, Vosk) kendi lisanslarıyla gelir:
+[DATA_LICENSES.md](DATA_LICENSES.md).

@@ -63,7 +63,7 @@ def build(out_dir: Path) -> Path:
     info = "%s.dist-info" % dist
     readme = (ROOT / "README.md").read_text(encoding="utf-8") if (ROOT / "README.md").exists() else ""
     meta = ["Metadata-Version: 2.1", "Name: %s" % name, "Version: %s" % version,
-            "Summary: %s" % _pyproject_field("description"), "License: MIT",
+            "Summary: %s" % _pyproject_field("description"), "License: CC0-1.0",
             "Requires-Python: %s" % _pyproject_field("requires-python", ">=3.8")]
     meta += ["Requires-Dist: %s" % d for d in _deps()]
     meta += ["Description-Content-Type: text/markdown", "", readme]
@@ -73,9 +73,10 @@ def build(out_dir: Path) -> Path:
                           "Root-Is-Purelib: true\nTag: py3-none-any\n").encode("utf-8"),
         info + "/entry_points.txt": b"[console_scripts]\nnexus = nexus.main:main\n",
     }
-    lic = ROOT / "LICENSE"
-    if lic.exists():
-        extra[info + "/LICENSE"] = lic.read_bytes()
+    for name in ("LICENSE", "DATA_LICENSES.md"):
+        lic = ROOT / name
+        if lic.exists():
+            extra[info + "/" + name] = lic.read_bytes()
     out_dir.mkdir(parents=True, exist_ok=True)
     whl = out_dir / ("%s-py3-none-any.whl" % dist)
     record = []

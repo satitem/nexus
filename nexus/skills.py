@@ -101,10 +101,28 @@ def dispatch(text: str, state: dict, model: NexusModel) -> Optional[Reply]:
     if forced:
         if _HELP_RX.match(fold(text)):
             return _capabilities_reply(model, forced)
+        # Sözlük soruları her modelde açık ("kaç kelime biliyorsun", "X kelimesi var mı" ...)
+        vocab = load("vocab")
+        if vocab is not None:
+            try:
+                vr = vocab.handle(text, state)
+            except Exception:
+                vr = None
+            if vr is not None:
+                return vr
         mod = load(forced)
         if mod is None:
             return Reply("%s becerisi yüklenemedi: %s" % (model.name, _failed.get(forced, "bilinmeyen hata")),
                          source=forced)
+        note = ""
+        try:
+            from . import spell
+            fixed, fixes = spell.correct(text, depth=max(1, model.spell_depth))
+            if fixes:
+                note = "_Yazım düzeltildi: **%s**_\n\n" % fixed
+                text = fixed
+        except Exception:
+            pass
         try:
             reply = mod.handle(text, state)
         except Exception as exc:
@@ -115,6 +133,8 @@ def dispatch(text: str, state: dict, model: NexusModel) -> Optional[Reply]:
             return _capabilities_reply(
                 model, forced, "Bu istemden bir %s çıkaramadım. Tanıdığım şeylerden birini "
                 "kullanmayı dene:" % ("video" if forced == "video" else "3B model"))
+        if note:
+            reply = Reply(note + reply.text, artifacts=reply.artifacts, source=reply.source)
         return reply
     no_files = bool(state.get("artifacts.disabled")) or not model.artifacts
     for name in model.skills:
