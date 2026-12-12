@@ -134,7 +134,7 @@ def build(vosk_dir: Path, wiki_path: Path, target: int, out_dir: Path) -> Dict[s
         },
         "biçim": "kelime<TAB>kaynak<TAB>vikipedi_sayısı · UTF-8 bayt sıralı",
     }
-    (out_dir / "metadata.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "metadata.json").write_bytes((json.dumps(meta, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     meta["süre_sn"] = round(time.time() - t0, 1)
     meta["bayt_gz"] = len(buf.getvalue())
     return meta
