@@ -110,7 +110,7 @@ def _not_understood(plan: Plan) -> str:
 
 def _make(text: str, plan: Plan, st: dict) -> Reply:
     from .build import build_from_plan
-    from .export import export, scene_json
+    from .exporters import export, scene_json
     try:
         scene = build_from_plan(plan, text)
     except Exception as exc:  # beklenmeyen hata: motoru çökertme

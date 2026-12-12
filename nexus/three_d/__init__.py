@@ -44,7 +44,7 @@ def shapes() -> List[Tuple[str, str]]:
 def export(scene: Scene, out_stem: Optional[Path] = None,
            formats: Sequence[str] = DEFAULT_FORMATS) -> Dict[str, Path]:
     """Sahneyi istenen biçimlerde yazar; {biçim: yol} döndürür ("obj" varsa "mtl" de eklenir)."""
-    from .export import export as _e
+    from .exporters import export as _e
     return _e(scene, out_stem, formats)
 
 
@@ -61,7 +61,7 @@ def render_png(scene: Scene, path: Any, width: int = 480, height: int = 360, **k
 
 
 def scene_json(scene: Scene) -> dict:
-    from .export import scene_json as _s
+    from .exporters import scene_json as _s
     return _s(scene)
 
 

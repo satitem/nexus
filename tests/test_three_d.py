@@ -129,6 +129,13 @@ class ExportTest(TempOut):
         self.assertNotIn("src=\"http", html)
         self.assertNotIn("href=\"http", html)
 
+    def test_export_stays_callable_after_handle(self) -> None:
+        # Regresyon: alt modül adı fonksiyonu gölgelemesin (eskiden three_d.export modüle dönüşüyordu).
+        three_d.handle("3d küp yap", {})
+        self.assertTrue(callable(three_d.export))
+        files = three_d.export(three_d.build_scene("küp"), Path(self.tmp) / "k2", formats=("stl",))
+        self.assertTrue(files["stl"].exists())
+
     def test_viewer_js_syntax(self) -> None:
         node = shutil.which("node")
         if not node:

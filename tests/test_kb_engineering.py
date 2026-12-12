@@ -149,7 +149,8 @@ def _answer_entries() -> List[Tuple[str, Tuple[str, ...]]]:
         from nexus import answer
     except Exception:  # entegrasyon sırasında geçici bozulma bu testleri düşürmesin
         return []
-    return [(e.topic, tuple(e.keys)) for e in answer.KB]
+    # Yalnız klasik kartlar: motor nexus.kb kartlarını (başlıklı) KB'ye tembel ekler.
+    return [(e.topic, tuple(e.keys)) for e in answer.KB if not getattr(e, "title", "")]
 
 
 class FormatTests(unittest.TestCase):

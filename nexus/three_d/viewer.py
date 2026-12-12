@@ -514,7 +514,7 @@ def _json_for_script(data: Dict[str, Any]) -> str:
 
 def viewer_html(scene: Scene) -> str:
     """Kendi başına çalışan HTML görüntüleyici sayfası."""
-    from .export import scene_json
+    from .exporters import scene_json
     from ..paths import slugify
     data = scene_json(scene)
     title = html.escape(scene.title or "3B sahne")
