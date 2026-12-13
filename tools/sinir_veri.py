@@ -160,9 +160,12 @@ def build_code(out: Path, max_chars: int, roots: Optional[Sequence[Path]] = None
     seen = set()
     n = files = 0
     examples = _lang_examples()
+    once = sum(len(ex) + 1 for ex in examples)
+    # Dil paketi örnekleri küçük ama değerli: verinin ~%25'i olacak kadar (en az 8 kez) tekrarlanır;
+    # yoksa ağ 135 dilin söz dizimini değil, neredeyse yalnızca Python görür.
+    reps = max(8, int(max_chars * 0.25) // max(1, once))
     with open(out / "kod.txt", "w", encoding="utf-8", newline="\n") as f:
-        # Dil paketi örnekleri küçük ama değerli: 8 kez tekrarlanır (135 dilin söz dizimi).
-        for _ in range(8):
+        for _ in range(reps):
             for ex in examples:
                 f.write(ex + "\n")
                 n += len(ex) + 1
@@ -184,7 +187,7 @@ def build_code(out: Path, max_chars: int, roots: Optional[Sequence[Path]] = None
                 f.write(text)
                 n += len(text)
                 files += 1
-    return {"kod": n, "dosya": files, "dil_örneği": len(examples)}
+    return {"kod": n, "dosya": files, "dil_örneği": len(examples), "tekrar": reps}
 
 
 # ------------------------------------------------------------------ kelime örnekleri (video / 3B)
