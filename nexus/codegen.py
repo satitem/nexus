@@ -1,6 +1,6 @@
 """nexus/codegen.py — nexus-code'un kod beyni.
 
-35 dil paketinden (`nexus/langs`) kural tabanlı yanıt üretir: dil ve görev algılama,
+135 dil paketinden (`nexus/langs`) kural tabanlı yanıt üretir: dil ve görev algılama,
 sabit görev kodları, parametrik döngüler, söz dizimi yardımı, ek örnekler, dil kartı,
 karşılaştırma, dil listesi, takip/çeviri, kod dili tahmini ve yerel çalıştırma.
 Harici model yok. Giriş noktası: `handle(text, state)`; istek kod değilse None döner.
@@ -230,7 +230,7 @@ _AUG_WEAK: Dict[str, Tuple[str, ...]] = {
     "powershell": ("ps",), "batch": ("bat",),
 }
 # Dil değil, ama içindeki parçalar dil sanılmasın diye "tüketilen" ifadeler
-_PROTECTED = ("objective c", "objective c++", "type c", "usb c", "plan c", "vitamin c", "c vitamini",
+_PROTECTED = ("objective c++", "type c", "usb c", "plan c", "vitamin c", "c vitamini",
               "let s go", "lets go", "go go", "r kare", "c kategori", "c sinifi", "c blok")
 _WEAK_NAMES = frozenset(("c", "go", "r", "d", "b"))
 # Oyun motoru adları -> betik dili ("godot'ta oyun döngüsü"); "godot nedir" KB'ye kalır
@@ -291,8 +291,9 @@ class _Index:
         self.kw: Dict[str, frozenset] = {}
         self.bi: Dict[str, frozenset] = {}
         for p in packs:
-            kws = frozenset(k for k in p.keywords if k)
-            bis = frozenset(b for b in p.builtins if b) - kws
+            # tek harfli adlar (sed'in s/p/d komutları gibi) her kodda değişken olarak geçer: tahminde sayılmaz
+            kws = frozenset(k for k in p.keywords if len(k) > 1)
+            bis = frozenset(b for b in p.builtins if len(b) > 1) - kws
             self.kw[p.key] = kws
             self.bi[p.key] = bis
             for k in kws:
@@ -301,6 +302,15 @@ class _Index:
                 bi_df[b] = bi_df.get(b, 0) + 1
         self.kw_idf = {k: math.log((n + 1.0) / (d + 0.5)) for k, d in kw_df.items()}
         self.bi_idf = {k: math.log((n + 1.0) / (d + 0.5)) for k, d in bi_df.items()}
+        # İmza ağırlığı ayırt ediciliğe göre: başka hiçbir dilin örneklerinde geçmeyen imza 8 puan,
+        # bir dilde daha geçen 5, çok dilde geçen ~2 puan alır (135 dilde sabit 2 puan yetmiyordu).
+        corpus = {p.key: "\n".join(p.snippets.values()) for p in packs}
+        self.sig_w: Dict[Tuple[str, str], float] = {}
+        for p in packs:
+            for s in p.signatures:
+                if s:
+                    df = sum(1 for k, text in corpus.items() if k != p.key and s in text)
+                    self.sig_w[(p.key, s)] = 2.0 + 6.0 / (1.0 + df)
 
 
 _IDX_CACHE: Dict[Tuple[Any, ...], _Index] = {}
@@ -331,6 +341,8 @@ def _scan(toks: Sequence[str], idx: _Index) -> List[_Mention]:
                 found = _Mention(hit[0], hit[1], i, i + size, " ".join(seg))
                 break
             last = seg[-1]
+            if last in _GLUED_WORDS:
+                continue
             for cut in range(len(last) - 1, 0, -1):
                 head, suf = last[:cut], last[cut:]
                 hit = idx.aliases.get(seg[:-1] + (head,))
@@ -389,12 +401,21 @@ _ANY_BLOCK: Dict[str, frozenset] = {      # mesajın herhangi bir yerinde: kod d
     "fsharp": frozenset(("akor", "akoru", "nota", "notasi", "major", "minor", "gam", "gami")),
     "rust": frozenset(("paslanma", "paslanmaz")),
 }
+# Dil adı + ek gibi görünen sıradan kelimeler: "elma" Elm'e, "sedye" sed'e yönlenmez.
+_GLUED_WORDS = frozenset(("elma", "adayi", "sedye", "nude", "purse", "simulate"))
 _LANG_NEXT_BLOCK: Dict[str, frozenset] = {   # yalnızca addan hemen sonra gelirse
     "batch": frozenset(("size", "boyutu", "normalization", "normalizasyon")),
     "pascal": frozenset(("kac", "bar", "birimi")),
     "dart": frozenset(("oku", "oklari", "tahtasi", "atisi")),
     "rust": frozenset(("pas",)),
     "assembly": frozenset(("genel",)),
+}
+# 1.8.0 dilleri: Türkçede başka anlamı olan tek kelimelik adlar ("ada nedir" bir adayı sorar; dil için
+# "ada dili nedir" ya da "ada'da ..."); yalnızca çıplak tek kelime eşleşmesinde uygulanır.
+_WORD_NEXT_BLOCK: Dict[str, frozenset] = {
+    "ada": frozenset(("nedir", "ne", "nerede", "kimdir", "tatili", "tatil", "gezisi", "vapuru", "feribotu")),
+    "logo": frozenset(("nedir", "yap", "tasarla", "ciz", "olustur", "tasarimi", "tasarim", "uret", "yapimi")),
+    "ring": frozenset(("nedir", "servisi", "saatleri", "seferi", "seferleri", "otobusu", "minibusu")),
 }
 # "swift kodu" çoğunlukla banka kodudur: başka kod niyeti yoksa dil sayılmaz.
 _SOFT_NEXT_BLOCK: Dict[str, frozenset] = {
@@ -1063,6 +1084,8 @@ class _Ctx:
         if anyb and any(t in anyb for t in toks):
             return True
         if nxt in _LANG_NEXT_BLOCK.get(m.key, ()):
+            return True
+        if m.end - m.start == 1 and not m.glued and nxt in _WORD_NEXT_BLOCK.get(m.key, ()):
             return True
         soft = _SOFT_NEXT_BLOCK.get(m.key)
         if soft and nxt in soft and not (self.task_hits or self.loop or self.syntax_hits
@@ -1794,6 +1817,88 @@ _MARKERS: Dict[str, Tuple[Tuple["re.Pattern[str]", float], ...]] = {
               (_m(r"^\s*rem\b", re.M | re.I), 3), (_m(r"\bif /i\b|\bexist\b"), 2)),
 }
 
+# 1.8.0 ek dilleri: sözdizimi bir çekirdek dile çok benzeyenler için ayırt edici işaretler
+# (artı puan) ve o çekirdek dile karşı-işaretler (eksi puan).
+_EK_MARKERS: Dict[str, Tuple[Tuple["re.Pattern[str]", float], ...]] = {
+    "delphi": ((_m(r"\{\$APPTYPE CONSOLE\}", re.M | re.I), 10), (_m(r"\bSystem\.(SysUtils|Generics)"), 6),
+               (_m(r"\bT[A-Z]\w+ = class\b"), 4), (_m(r"\binherited\b"), 3)),
+    "mojo": ((_m(r"^\s*fn \w+\(.*\)( raises)?( -> [\w\[\]]+)?:\s*$"), 9), (_m(r"\b(var|alias) \w+(: \w+)? = "), 3),
+             (_m(r"^\s*struct \w+.*:\s*$"), 4), (_m(r"\bout self\b|\bmut self\b"), 4)),
+    "crystal": ((_m(r"\b\w+ : (Int32|Int64|String|Bool|Float64|Array|Hash)\b"), 7),
+                (_m(r"\b(Array|Hash)\((Int32|Int64|String)"), 6), (_m(r"\bof (Int32|String)\b"), 6),
+                (_m(r"\b(Int32|Int64|Float64)\b"), 3), (_m(r"\.to_i\?|\bString::Builder\b"), 4)),
+    "vba": ((_m(r"\bDebug\.Print\b"), 10), (_m(r"\bMsgBox\b"), 4), (_m(r"\bCollection\b|\bScripting\.Dictionary\b"), 4),
+            (_m(r"^\s*Sub \w+\(\)", re.M), 2)),
+    "vbscript": ((_m(r"\bWScript\.(Echo|StdOut)"), 10), (_m(r"\bCreateObject\(\""), 5), (_m(r"^\s*Option Explicit"), 2)),
+    "freebasic": ((_m(r"\bDim (Shared )?As \w+"), 7), (_m(r"^\s*Print\b", re.M), 3), (_m(r"\bSleep\b|\bScreen \d"), 2),
+                  (_m(r"\bOpen \".*\" For (Output|Input) As #"), 4)),
+    "qbasic": ((_m(r"^\s*PRINT\b", re.M), 3), (_m(r"\bDIM \w+", re.M), 2)),
+    "idris": ((_m(r"^\w+ : .*->|^main : IO \(\)", re.M), 7), (_m(r"\bputStrLn\b"), 1), (_m(r"^module Main", re.M), 3)),
+    "vlang": ((_m(r"\bprintln\('"), 6), (_m(r"\bmut \w+ :="), 6), (_m(r"\w+ := "), 2), (_m(r"\$\{|'\$\w+"), 2)),
+    "janet": ((_m(r"\((string|array|table|os|file|math|buffer)/[\w-]+"), 7), (_m(r"@\[|@\{"), 5),
+              (_m(r"\((var|set|each|loop) "), 3)),
+    "hy": ((_m(r"\(setv "), 8), (_m(r"\(import "), 3), (_m(r"\(defclass "), 4)),
+    "fennel": ((_m(r"\((local|var|each|icollect|collect|lambda) "), 6), (_m(r"\(fn \w+ \["), 4)),
+    "cuda": ((_m(r"\b__global__\b"), 10), (_m(r"<<<.*>>>"), 9), (_m(r"\bcuda(Malloc|Memcpy|DeviceSynchronize|Free)\b"), 6)),
+    "objectivec": ((_m(r"#import <Foundation/Foundation\.h>"), 10), (_m(r"@autoreleasepool"), 8),
+                   (_m(r"@interface|@implementation|@end\b"), 6), (_m(r"\bNSLog\(|@\""), 4)),
+    "octave": ((_m(r"\bend(function|for|if|while)\b"), 7), (_m(r"^\s*function .*= ", re.M), 4), (_m(r"\bdisp\("), 3),
+               (_m(r"\bnum2str\(|\bsprintf\(|\bfprintf\("), 2)),
+    "matlab": ((_m(r"^\s*function .*= ", re.M), 3), (_m(r"\bdisp\("), 3), (_m(r"\bnum2str\(|\bfprintf\("), 2)),
+    "tcl": ((_m(r"\[expr "), 7), (_m(r"^\s*proc \w+ \{", re.M), 7), (_m(r"^\s*set \w+ ", re.M), 4),
+            (_m(r"\bforeach \w+ \$"), 4), (_m(r"\blappend\b|\blindex\b|\bstring (length|index|reverse)\b"), 4)),
+    "moonscript": ((_m(r"= \(.*\) ->|= ->|=>"), 5), (_m(r"\bprint \""), 2), (_m(r"\bclass \w+\s*$", re.M), 2)),
+    "livescript": ((_m(r"\bconsole\.log\b(?!\()"), 4), (_m(r"\b\w+ = \(.*\) ->|->"), 2)),
+    "coffeescript": ((_m(r"\bconsole\.log\b(?!\()"), 4), (_m(r"\b\w+ = \(.*\) ->"), 4)),
+    "jq": ((_m(r"^\s*def \w+(\([^)]*\))?: ", re.M), 6), (_m(r"\| (tostring|join\(|length|keys)\b"), 4),
+           (_m(r"\[range\(|\breduce \w+|\$\w+ \|"), 3)),
+    "nushell": ((_m(r"\| each \{|\$in\b|\| str \w+"), 6), (_m(r"^\s*def \w+ \[", re.M), 6)),
+    "makefile": ((_m(r"^\.PHONY:", re.M), 8), (_m(r"^\w[\w.-]*:.*\n\t", re.M), 6), (_m(r"\$\(\w+\)"), 2)),
+    "tsql": ((_m(r"\bDECLARE @\w+"), 8), (_m(r"^\s*PRINT ", re.M), 4), (_m(r"\bSET @\w+"), 4), (_m(r"\bNVARCHAR\b"), 3)),
+    "plpgsql": ((_m(r"\$\$ LANGUAGE plpgsql"), 10), (_m(r"\bRETURN NEXT\b|\bRETURNS SETOF\b"), 5)),
+    "plsql": ((_m(r"\bDBMS_OUTPUT\.PUT_LINE\b"), 10), (_m(r"^SET SERVEROUTPUT ON", re.M), 6)),
+    "vimscript": ((_m(r"^\s*function! ", re.M), 8), (_m(r"\b[alsg]:\w+"), 5), (_m(r"^\s*(let|echo) ", re.M), 2)),
+    "gleam": ((_m(r"^import gleam/", re.M), 10), (_m(r"\bpub fn main\(\)"), 3)),
+    "chapel": ((_m(r"^\s*proc \w+\(.*\)( : \w+)? \{", re.M), 7), (_m(r"\bconfig const\b"), 6), (_m(r"\bwriteln\("), 1)),
+    "rexx": ((_m(r"^\s*say ", re.M), 7), (_m(r"^\s*do \w+ = \d+ to ", re.M | re.I), 4)),
+    "apex": ((_m(r"\bSystem\.debug\("), 10),),
+    "sml": ((_m(r"\bInt\.toString\b|\bString\.concatWith\b"), 6), (_m(r"^\s*fun \w+ [^(=]*=", re.M), 4),
+            (_m(r"^\s*val \w+ = ", re.M), 3)),
+    "logo": ((_m(r"\bprint \["), 6), (_m(r"^to \w+", re.M), 5)),
+    "raku": ((_m(r"-> \$\w+ \{"), 6), (_m(r"\.say\b"), 5), (_m(r"^\s*say ", re.M), 3)),
+    "groovy": ((_m(r"^\s*println \"", re.M), 6), (_m(r"^\s*def \w+ = ", re.M), 4), (_m(r"\.each \{"), 4)),
+    "fish": ((_m(r"\(seq \d+|\bset -[lgx] "), 6), (_m(r"\$argv\b"), 4), (_m(r"^\s*end\s*$", re.M), 1)),
+    "applescript": ((_m(r"\bset \w+ to\b"), 6), (_m(r"^\s*end (repeat|if|tell)\b", re.M), 6),
+                    (_m(r"\btell application\b"), 6)),
+}
+# karşı-işaretler: çekirdek dil -> (ek dile özgü desen, eksi puan)
+_EK_COUNTER: Dict[str, Tuple[Tuple["re.Pattern[str]", float], ...]] = {
+    "pascal": ((_m(r"\{\$APPTYPE CONSOLE\}|\bSystem\.SysUtils\b", re.M | re.I), -8),
+               (_m(r"^\s*proc \w+\(.*\)( : \w+)? \{", re.M), -6)),
+    "python": ((_m(r"^\s*fn \w+\("), -8), (_m(r"\(setv "), -5)),
+    "ruby": ((_m(r"\b\w+ : (Int32|Int64|String|Bool|Float64|Array|Hash)\b|\b(Int32|Int64)\b"), -6),
+             (_m(r"\[expr |^\s*proc \w+ \{"), -6)),
+    "vbnet": ((_m(r"\bDebug\.Print\b|\bWScript\.|\bDim (Shared )?As \w+"), -8),),
+    "haskell": ((_m(r"^\w+ : [^:]", re.M), -5),),
+    "rust": ((_m(r"\w+ := |\bprintln\('"), -6),),
+    "clojure": ((_m(r"\((string|array|table|os|file)/[\w-]+|@\[|@\{|\(setv "), -6),
+                (_m(r"\((local|icollect|collect) "), -5)),
+    "c": ((_m(r"\b__global__\b|<<<|@autoreleasepool|#import <Foundation"), -8),
+          (_m(r"\bend(function|for|if|while)\b|\bdisp\("), -6)),
+    "bash": ((_m(r"^\.PHONY:", re.M), -6),),
+    "sql": ((_m(r"\bDECLARE @\w+|\$\$ LANGUAGE plpgsql|\bDBMS_OUTPUT\.", re.M), -8),),
+    "nim": ((_m(r"^\s*function! |\bend(function|for|if|while)\b|\(seq \d+", re.M), -6),),
+    "kotlin": ((_m(r"^\s*fun \w+ [^(=]*=", re.M), -4),),
+    "perl": ((_m(r"-> \$\w+ \{|\.say\b"), -5),),
+    "java": ((_m(r"\bSystem\.debug\(|^\s*println \"", re.M), -6),),
+    "csharp": ((_m(r"\bSystem\.debug\("), -6),),
+    "javascript": ((_m(r"\bconsole\.log\b(?!\()"), -4),),
+}
+for _k, _extra in _EK_MARKERS.items():
+    _MARKERS[_k] = _MARKERS.get(_k, ()) + _extra
+for _k, _extra in _EK_COUNTER.items():
+    _MARKERS[_k] = _MARKERS.get(_k, ()) + _extra
+
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -1810,7 +1915,7 @@ def guess_language(code: str) -> List[Tuple[str, float]]:
         s = 0.0
         for sig in p.signatures:
             if sig and sig in code:
-                s += 2.0
+                s += idx.sig_w.get((p.key, sig), 2.0)
         for k in idx.kw.get(p.key, frozenset()) & toks:
             s += 0.6 * idx.kw_idf.get(k, 0.0)
         for b in idx.bi.get(p.key, frozenset()) & toks:

@@ -165,7 +165,8 @@ NOT_MINE: List[str] = [
     "swift kodu ile para gönder", "swift kodu nedir", "taylor swift şarkıları", "ruby taşı",
     "ruby taşı nedir", "python yılanı zehirli mi", "piton yılanı ne yer", "dart oyunu kuralları",
     "rust oyunu sunucusu", "pascal kaç bar", "batch size nedir", "c# minör akoru", "go kart nerede",
-    "plan c nedir", "usb c kablosu", "type c şarj", "objective-c nedir", "julia roberts filmleri",
+    "plan c nedir", "usb c kablosu", "type c şarj", "elma nedir", "julia roberts filmleri",
+    "sedye nedir", "ada nedir", "logo tasarla", "logo nedir", "ring nedir",
     "cs oyunu", "elma armut vb. meyveler", "gemi battı mı", "12*(3+4)", "200'ün %15'i",
     "kürenin hacmi", "küp nedir", "fibonacci 30", "30. fibonacci sayısı", "97 asal mı",
     "ebob 48 18", "ekok 4 6", "fibonacci nedir", "faktöriyel nedir",
@@ -271,7 +272,7 @@ class DetectTest(unittest.TestCase):
         if _have("vbnet"):
             self.assertEqual(self.keys("visual basic ile dosya okuma"), ["vbnet"])
         self.assertEqual(self.keys("escalate the issue"), [])
-        self.assertEqual(self.keys("objective-c nedir"), [])
+        self.assertEqual(self.keys("objective-c nedir"), ["objectivec"])   # 1.8.0'dan beri dil paketi
 
     def test_weak_aliases_need_context(self) -> None:
         for text in ("c vitamini", "vitamin c", "go on", "r harfi", "plan c", "usb c kablosu"):
