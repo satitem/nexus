@@ -350,6 +350,10 @@ eğitilir; hazır ağırlık ya da dış model yoktur. Hangi ağların eğitilec
 hazırlanmaz, eğitim Drive'daki son denetim noktasından (en fazla 20 dakika geriden) sürer.
 Hedef her ağ için **10.000.000 adım**. Colab'da sekme açık kalmalı.
 
+**Drive izni verilemezse** (ör. gece gözetimsiz başlatıldıysa): terminalde `touch /content/drive-yok`
+yazıp *Tümünü çalıştır*; eğitim VM diskine yazılır, 8. hücre Drive izni verilene kadar (en çok 8 saat)
+bekler ve sonra yeni ağırlıkları Drive'a kopyalar (eski dosyalar `nexus-sinir/yedek-*` klasörüne).
+
 **Ağırlıkları kullanmak:** `egitim/nexus-*.npz` dosyalarını bilgisayarında `~/.nexus/sinir/`
 klasörüne koy; nexus'ta `/sinir` durumu gösterir.
 """
@@ -370,8 +374,12 @@ if jax.default_backend() != "tpu":
 
 K_DRIVE = r'''# 2) Google Drive: veri, denetim noktaları ve ağırlıklar burada kalır (izin penceresinde izin ver)
 from google.colab import drive
-drive.mount("/content/drive")
 KOK = "/content/drive/MyDrive/nexus-sinir"
+if os.path.exists("/content/drive-yok"):     # Drive izni verilmeyen oturum: çıktı VM diskine yazılır
+    KOK = "/content/nexus-sinir"
+    print("UYARI: Drive bağlı değil; çıktı VM diskinde (oturum kapanınca silinir):", KOK)
+else:
+    drive.mount("/content/drive")
 os.makedirs(os.path.join(KOK, "veri"), exist_ok=True)
 os.makedirs(os.path.join(KOK, "egitim"), exist_ok=True)
 print("Drive klasörü:", KOK)
@@ -385,10 +393,7 @@ if not os.path.isdir(os.path.join(HEDEF, "nexus")):
     if r.returncode != 0:
         print(r.stderr[-800:])
         raise SystemExit("nexus indirilemedi.")
-YAMA = os.path.join(KOK, "kod-yama.tgz")   # isteğe bağlı: GitHub'a henüz gönderilmemiş kod
-if os.path.exists(YAMA):
-    subprocess.run(["tar", "xzf", YAMA, "-C", HEDEF], check=True)
-    print("kod yaması uygulandı:", YAMA)
+# Eski kod yaması (kod-yama.tgz) artık uygulanmaz: 1.8.0'dan beri tüm kod GitHub'da; eski yama yeni kodu ezerdi.
 for p in (HEDEF, os.path.join(HEDEF, "tools")):
     if p not in sys.path:
         sys.path.insert(0, p)
@@ -404,7 +409,7 @@ OTURUM_SAAT = 11.5               # bu oturumda en fazla eğitim süresi (Colab o
 VERI = "/content/sinir-veri"     # hızlı yerel disk; Drive'daki kopyadan doldurulur
 CIKTI = os.path.join(KOK, "egitim")
 WIKI_MB, GIRIS_MB, KOD_MB, KELIME_ORNEK = 600, 200, 300, 3_000_000
-GEREKLI = ["wiki.txt", "wiki-giris.txt", "kod.txt", "video-kelime.tsv", "3d-kelime.tsv"]
+GEREKLI = ["wiki.txt", "wiki-giris.txt", "video-kelime.tsv", "3d-kelime.tsv"]   # kod.txt: 5. hücre ayrı kurar
 MUSIX = ["musix.txt", "musix-sinama.txt"]   # nexus-musix: SymbTr makam müziği derlemi (CC BY-NC-SA 4.0)
 CIFAR = ["cifar-10-binary.tar.gz", "cifar-100-binary.tar.gz"]   # nexus-foto: CIFAR-10/100 (Krizhevsky 2009)
 os.makedirs(VERI, exist_ok=True)
@@ -413,6 +418,16 @@ os.makedirs(VERI, exist_ok=True)
 K_DATA = r'''# 5) Eğitim verisi — ilk oturumda hazırlanıp Drive'a yazılır (~30 dk), sonraki oturumlarda kopyalanır
 import multiprocessing, shutil, urllib.request
 DRIVE_VERI = os.path.join(KOK, "veri")
+if "nexus-code" in MODELLER and not os.path.exists(os.path.join(VERI, "kod.txt")):
+    KOD135 = os.path.join(DRIVE_VERI, "kod-135.txt")    # 1.8.0: 135 dilin örnekleriyle kod verisi
+    if os.path.exists(KOD135):
+        shutil.copyfile(KOD135, os.path.join(VERI, "kod.txt"))
+        print("kod verisi (135 dil) Drive'dan kopyalandı")
+    else:
+        import sinir_veri
+        sinir_veri.main(["--cikti", VERI, "--sadece", "kod", "--kod-mb", str(KOD_MB)])
+        shutil.copyfile(os.path.join(VERI, "kod.txt"), KOD135)
+        print("kod verisi (135 dil) hazırlandı:", KOD135)
 if "nexus-musix" in MODELLER:
     if all(os.path.exists(os.path.join(DRIVE_VERI, f)) for f in MUSIX):
         for f in MUSIX:
@@ -439,8 +454,8 @@ if "nexus-foto" in MODELLER and not os.path.exists(os.path.join(VERI, "foto.txt"
     import foto_veri
     foto_veri.main(["--kaynak", *arsivler, "--cikti", VERI])
     print("foto verisi hazır")
-if all(m.strip() in ("nexus-musix", "nexus-foto") for m in MODELLER.split(",")):
-    GEREKLI = []                                  # yalnızca musix/foto: Vikipedi verisi gerekmez
+if all(m.strip() in ("nexus-musix", "nexus-foto", "nexus-code") for m in MODELLER.split(",")):
+    GEREKLI = []                                  # yalnızca musix/foto/code: Vikipedi verisi gerekmez
 if all(os.path.exists(os.path.join(DRIVE_VERI, f)) for f in GEREKLI):
     for f in GEREKLI:
         if not os.path.exists(os.path.join(VERI, f)):
@@ -461,7 +476,7 @@ else:
         os.replace(dump + ".part", dump)
     import sinir_veri
     sinir_veri.main(["--cikti", VERI, "--dump", dump, "--isci", str(max(2, multiprocessing.cpu_count() - 1)),
-                     "--wiki-mb", str(WIKI_MB), "--giris-mb", str(GIRIS_MB), "--kod-mb", str(KOD_MB),
+                     "--sadece", "wiki,kelime", "--wiki-mb", str(WIKI_MB), "--giris-mb", str(GIRIS_MB),
                      "--kelime-ornek", str(KELIME_ORNEK)])
     for f in GEREKLI:
         shutil.copyfile(os.path.join(VERI, f), os.path.join(DRIVE_VERI, f))
@@ -494,7 +509,46 @@ for m, soru in (("nexus-core", "/sinir yaz Ankara"), ("nexus-mini", "/sinir yaz 
                 ("nexus-3d", "/sinir eşle kırmzı kübü silndir"), ("nexus-video", "/sinir eşle gün batımnda teknee"),
                 ("nexus-musix", "hicaz makamında 20 saniyelik bir şarkı"), ("nexus-foto", "kedi fotoğrafı yap")):
     print("\n=== %s · %s\n%s" % (m, soru, AnswerEngine(get_model(m)).answer(soru)[:900]))
-print("\nAğırlıklar Drive'da:", CIKTI)
+print("\nAğırlıklar:", CIKTI)
+'''
+
+K_DRIVE_COPY = r'''# 8) Drive izni bu oturumda verilmediyse: izin verilene kadar (en çok 8 saat) bekle, sonra yeni ağırlıkları Drive'a kopyala
+DRIVE_KOK = "/content/drive/MyDrive/nexus-sinir"
+if KOK != DRIVE_KOK:
+    import glob
+    t_bas = time.time()
+    while not os.path.isdir("/content/drive/MyDrive") and time.time() - t_bas < 8 * 3600:
+        try:
+            drive.mount("/content/drive", timeout_ms=600_000)
+        except Exception:
+            print(time.strftime("%H:%M"), "Drive izni bekleniyor: açılan pencerede 'Google Drive'a bağlan'", flush=True)
+            time.sleep(30)
+    if os.path.isdir("/content/drive/MyDrive"):
+        hedef = os.path.join(DRIVE_KOK, "egitim")
+        # eski dosyalar egitim/ dışına yedeklenir: devam ederken eski denetim noktası seçilmesin
+        yedek = os.path.join(DRIVE_KOK, "yedek-" + time.strftime("%Y%m%d-%H%M"))
+        modeller = [m.strip() for m in MODELLER.split(",") if m.strip()]
+        for f in sorted(glob.glob(os.path.join(CIKTI, "**", "*"), recursive=True)):
+            ad = os.path.basename(f)
+            if not os.path.isfile(f) or ".tmp." in ad:
+                continue
+            rel = os.path.relpath(f, CIKTI)
+            if ad == "gunluk.csv":
+                rel = "gunluk-" + time.strftime("%Y%m%d-%H%M") + ".csv"
+            elif not any(ad.startswith(m + ".") for m in modeller):
+                continue
+            d = os.path.join(hedef, rel)
+            if os.path.exists(d):
+                os.makedirs(os.path.dirname(os.path.join(yedek, rel)), exist_ok=True)
+                shutil.move(d, os.path.join(yedek, rel))
+                print("eski dosya yedeklendi:", os.path.join(yedek, rel))
+            os.makedirs(os.path.dirname(d), exist_ok=True)
+            shutil.copyfile(f, d)
+            print("Drive'a kopyalandı: %s (%.1f MB)" % (d, os.path.getsize(d) / 1e6))
+    else:
+        print("Drive izni gelmedi; ağırlıklar yalnızca VM diskinde:", CIKTI)
+else:
+    print("Drive bağlı; ağırlıklar zaten Drive'da:", CIKTI)
 '''
 
 
@@ -511,7 +565,7 @@ CODE_CELLS = [C_ENV, C_INSTALL, C_TEST, C_WIKI, C_HELPER, C_EXAMPLES, C_CHAT, C_
 
 
 TRAIN_CELLS = [T_ENV, T_INSTALL, T_SETTINGS, T_DATA, T_TRAIN, T_SUMMARY]
-COLAB_CELLS = [K_ENV, K_DRIVE, K_INSTALL, K_SETTINGS, K_DATA, K_TRAIN, K_SUMMARY]
+COLAB_CELLS = [K_ENV, K_DRIVE, K_INSTALL, K_SETTINGS, K_DATA, K_TRAIN, K_SUMMARY, K_DRIVE_COPY]
 
 
 def build(kind: str = "run") -> dict:
