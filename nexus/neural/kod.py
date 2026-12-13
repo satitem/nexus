@@ -15,6 +15,7 @@ Akış:
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence, Tuple
 
@@ -194,6 +195,31 @@ def _clean(text: str) -> str:
     return "\n".join(lines)
 
 
+_JAVA_TYPE = re.compile(r"^\s*(?:(?:public|private|protected|abstract|final|static|sealed)\s+)*"
+                        r"(?:class|interface|enum|record)\s+\w+", re.M)
+
+
+def _complete(code: str, pack) -> str:
+    """Java'da ağ çoğu zaman tek başına bir metot yazar (CodeSearchNet işlev düzeyindedir):
+    derlenebilsin diye `Main` sınıfına sarılır, `import java.util.*;` eklenir."""
+    if pack.key != "java" or _JAVA_TYPE.search(code):
+        return code
+    lines = code.split("\n")
+    imports = []
+    while lines and re.match(r"\s*(?:import|package)\s", lines[0]):
+        ln = lines.pop(0).strip()
+        if ln.startswith("import") and ln not in imports:
+            imports.append(ln)
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    if not lines:
+        return code
+    if "import java.util.*;" not in imports:
+        imports.insert(0, "import java.util.*;")
+    body = "\n".join(("    " + ln) if ln.strip() else "" for ln in lines)
+    return "\n".join(imports) + "\n\npublic class Main {\n" + body + "\n}"
+
+
 def _lang_rank(code: str, pack) -> int:
     """0: dil tahmininde ilk sırada · 1: ilk 3'te · 2: değil."""
     try:
@@ -226,7 +252,7 @@ def write_code(request_title: str, pack, task_key: Optional[str] = None, n: int 
     seen = set()
     cands: List[Tuple[int, float, str]] = []
     for text, lp in raw:
-        code = _clean(text)
+        code = _complete(_clean(text), pack)
         if len(code) < 15 or code in seen:
             continue
         seen.add(code)

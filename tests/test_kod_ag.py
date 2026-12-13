@@ -134,6 +134,22 @@ class WriteCodeTest(unittest.TestCase):
         self.assertFalse(w.checked)
         self.assertTrue(w.message)
 
+    def test_java_method_is_wrapped_in_class(self):
+        meth = "public static int gcd(int a, int b) {\n    return b == 0 ? a : gcd(b, a % b);\n}"
+        with self._with(FakeBpeNet([meth])):
+            w = K.write_code("En büyük ortak bölen", langs.get("java"))
+        self.assertTrue(w.code.startswith("import java.util.*;\n\npublic class Main {\n"))
+        self.assertIn("    public static int gcd", w.code)
+        if runner.has_syntax_checker("java"):
+            self.assertTrue(w.checked, w.message)
+
+    def test_complete_leaves_classes_and_other_languages(self):
+        cls = "import java.io.*;\npublic final class Foo {\n}"
+        self.assertEqual(K._complete(cls, langs.get("java")), cls)
+        self.assertEqual(K._complete("int f() { return 1; }", langs.get("c")), "int f() { return 1; }")
+        got = K._complete("import java.io.File;\n\nvoid f() {}", langs.get("java"))
+        self.assertEqual(got, "import java.util.*;\nimport java.io.File;\n\npublic class Main {\n    void f() {}\n}")
+
     def test_not_ready_for_char_net(self):
         class CharNet:
             kind = "lm"
