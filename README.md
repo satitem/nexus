@@ -32,7 +32,7 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
   | Model | Ağ | Ne zaman devreye girer |
   |---|---|---|
   | nexus-mini / core / deep | karakter dil modeli (Türkçe Vikipedi; deep 512 karakter bağlam) | kayıtlı tanımı olmayan "X nedir" sorusunda işaretli taslak |
-  | nexus-code | karakter dil modeli (kaynak kod + 35 dil örneği) | şablonu olmayan kod isteğinde işaretli kod taslağı |
+  | nexus-code | karakter dil modeli (kaynak kod + 135 dil örneği) | şablonu olmayan kod isteğinde işaretli kod taslağı |
   | nexus-video / nexus-3d | kelime sınıflandırıcı (kendi sözlüklerinden üretilen hatalı/ekli kelimeler) | anlaşılmayan kelimeyi sözlüğe eşler ("kırmzı kübü" → kırmızı küp) |
   | nexus-musix | nota dil modeli (SymbTr makam müziği) | her şarkıda melodiyi besteler |
   | nexus-foto | piksel dil modeli (CIFAR-10/100, 200 renk palet) | her fotoğraf isteminde 32×32 fotoğrafı piksel piksel yazar |
@@ -69,7 +69,7 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
   Toplam: **5.705.813 farklı kelime**, tüm modellerde. Dürüst not: biçimlerin hepsi dilbilgisel
   olarak doğrudur ama hepsi günlük dilde sık kullanılmaz.
 
-- **35 programlama dili** — her dilde 14 hazır görev (fibonacci, asal sayılar, sıralama, sınıf,
+- **135 programlama dili** — her dilde 14 hazır görev (fibonacci, asal sayılar, sıralama, sınıf,
   dosya, hata yakalama, ikili arama...), döngü üretici ("go'da 1'den 100'e kadar çift sayıları
   topla"), sözdizimi örnekleri, dil kartları ve karşılaştırmalar. Üretilen kod `/calistir` ile bu
   bilgisayarda çalıştırılabilir.
@@ -92,7 +92,7 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
 |---|---|---|---|
 | 1 | `nexus-mini 0.2` | sohbet | olgu + aritmetik + geliştirici araçları + sözlük + yerel Vikipedi; dosya üretmez, en hızlısı |
 | 2 | `nexus-core 0.2` | sohbet | tüm beceriler (varsayılan); web yalnızca açıkça istenince |
-| 3 | `nexus-code 0.2` | sohbet | 35 dilde kod; yerelde cevap yoksa (web açıksa) Vikipedi'ye bakar |
+| 3 | `nexus-code 0.2` | sohbet | 135 dilde kod; yerelde cevap yoksa (web açıksa) Vikipedi'ye bakar |
 | 4 | `nexus-deep 0.2` | sohbet | en geniş kart araması + web yedeği |
 | 5 | `nexus-video` | video | her mesaj bir video istemi → MP4 + PNG afiş (istemde "gif" geçerse GIF de) |
 | 6 | `nexus-3d` | 3B | her mesaj bir 3B istem → OBJ+MTL, STL, glTF, PNG, HTML görüntüleyici |
@@ -109,7 +109,7 @@ nexus --video "gün batımında denizde yüzen bir tekne" --saniye 5 --mp4
 nexus --3d "bir masa ve dört sandalye"
 nexus --muzik "hicaz makamında hüzünlü bir şarkı, ud ile" --saniye 60
 nexus --sayfa "Gubi Kafe için menü sayfası"
-nexus --diller                 # 35 dil + bu bilgisayarda kurulu derleyiciler
+nexus --diller                 # 135 dil + bu bilgisayarda kurulu derleyiciler
 nexus --no-web                 # web katmanı kapalı (tamamen çevrimdışı; --offline ile aynı)
 nexus --cikti D:\ciktilar      # üretilen dosyaların klasörü
 python -m nexus.video --yetenekler
@@ -123,7 +123,7 @@ USB'den: `terminal.bat` (çıktılar USB'deki `ciktilar` klasörüne yazılır).
 | Komut | Açıklama |
 |---|---|
 | `/calistir` | Son üretilen kodu bu bilgisayarda çalıştırır (onay ister; `-y` onaysız) |
-| `/diller` | 35 dili ve kurulu derleyicileri listeler |
+| `/diller` | 135 dili ve kurulu derleyicileri listeler |
 | `/video <istek>` | Video üretir (MP4; "gif" yazılırsa GIF de) |
 | `/3d <istek>` | 3B model üretir |
 | `/muzik <istek>` | Şarkı besteler: makam, usul, tempo, çalgı, güfte (MP3/WAV, MIDI, .lrc) |
@@ -144,11 +144,14 @@ Sohbette doğal dille de yazabilirsin: "python'da fibonacci yaz", "bunu rust'a �
 rust farkı", "kotlin'de for döngüsü", "404 ne demek", "5 km kaç mil", "3d kırmızı küp yap",
 "dönen küp videosu", "hicaz makamında bir şarkı yap", "kedi fotoğrafı yap", "portföy sitesi yap", "internette ara: yapay zeka".
 
-## 35 dil
+## 135 dil
 
 Görev programlarının hepsi beklenen çıktıyla karşılaştırılarak test edilir
 (`python tools/test_langs.py`). Derleyicisi kurulu olmayan diller elle satır satır
 (masa kontrolüyle) doğrulandı; bu dillerde küçük hatalar kalmış olabilir.
+1.8.0'da eklenen 100 dilden 6'sı (awk, sed, Tcl, Vim script, VBScript, Brainfuck) bu bilgisayarda
+çalıştırılarak paketlerindeki tüm görev ve şablon testlerinden geçti (87/87); diğerlerinin derleyicisi kurulu
+değildi, kod yazılırken gözden geçirildi ama hiç çalıştırılmadı.
 
 | Dil | Anahtar | Yıl | Geliştirme bilgisayarında |
 |---|---|---|---|
@@ -187,6 +190,106 @@ Görev programlarının hepsi beklenen çıktıyla karşılaştırılarak test e
 | Bash | `bash` | 1989 | ✅ Git Bash |
 | PowerShell | `powershell` | 2006 | ✅ Windows PowerShell 5.1 |
 | Batch (cmd.exe) | `batch` | 1981 | ✅ cmd |
+| Ada | `ada` | 1983 | masa kontrolü (çalıştırılmadı) |
+| COBOL | `cobol` | 1959 | masa kontrolü (çalıştırılmadı) |
+| D | `dlang` | 2001 | masa kontrolü (çalıştırılmadı) |
+| Objective-C | `objectivec` | 1984 | masa kontrolü (çalıştırılmadı) |
+| Odin | `odin` | 2016 | masa kontrolü (çalıştırılmadı) |
+| V | `vlang` | 2019 | masa kontrolü (çalıştırılmadı) |
+| Delphi | `delphi` | 1995 | masa kontrolü (çalıştırılmadı) |
+| Mojo | `mojo` | 2023 | masa kontrolü (çalıştırılmadı) |
+| Crystal | `crystal` | 2014 | masa kontrolü (çalıştırılmadı) |
+| Vala | `vala` | 2006 | masa kontrolü (çalıştırılmadı) |
+| OCaml | `ocaml` | 1996 | masa kontrolü (çalıştırılmadı) |
+| Standard ML | `sml` | 1983 | masa kontrolü (çalıştırılmadı) |
+| Erlang | `erlang` | 1986 | masa kontrolü (çalıştırılmadı) |
+| Elm | `elm` | 2012 | IDE/sunucu gerekir |
+| PureScript | `purescript` | 2013 | IDE/sunucu gerekir |
+| ReScript | `rescript` | 2020 | IDE/sunucu gerekir |
+| Gleam | `gleam` | 2019 | IDE/sunucu gerekir |
+| Idris | `idris` | 2007 | masa kontrolü (çalıştırılmadı) |
+| Lean | `lean` | 2013 | masa kontrolü (çalıştırılmadı) |
+| Mercury | `mercury` | 1995 | masa kontrolü (çalıştırılmadı) |
+| Common Lisp | `commonlisp` | 1984 | masa kontrolü (çalıştırılmadı) |
+| Scheme | `scheme` | 1975 | masa kontrolü (çalıştırılmadı) |
+| Racket | `racket` | 1995 | masa kontrolü (çalıştırılmadı) |
+| Emacs Lisp | `emacslisp` | 1985 | masa kontrolü (çalıştırılmadı) |
+| Fennel | `fennel` | 2016 | masa kontrolü (çalıştırılmadı) |
+| Janet | `janet` | 2017 | masa kontrolü (çalıştırılmadı) |
+| Hy | `hy` | 2013 | masa kontrolü (çalıştırılmadı) |
+| Logo | `logo` | 1967 | masa kontrolü (çalıştırılmadı) |
+| Factor | `factor` | 2003 | masa kontrolü (çalıştırılmadı) |
+| Forth | `forth` | 1970 | masa kontrolü (çalıştırılmadı) |
+| AWK | `awk` | 1977 | ✅ gawk |
+| sed | `sed` | 1974 | ✅ sed |
+| Tcl | `tcl` | 1988 | ✅ tclsh |
+| Raku | `raku` | 2015 | masa kontrolü (çalıştırılmadı) |
+| Groovy | `groovy` | 2003 | masa kontrolü (çalıştırılmadı) |
+| CoffeeScript | `coffeescript` | 2009 | masa kontrolü (çalıştırılmadı) |
+| LiveScript | `livescript` | 2011 | masa kontrolü (çalıştırılmadı) |
+| MoonScript | `moonscript` | 2011 | masa kontrolü (çalıştırılmadı) |
+| Wren | `wren` | 2013 | masa kontrolü (çalıştırılmadı) |
+| Pike | `pike` | 1994 | masa kontrolü (çalıştırılmadı) |
+| MATLAB | `matlab` | 1984 | masa kontrolü (çalıştırılmadı) |
+| GNU Octave | `octave` | 1993 | masa kontrolü (çalıştırılmadı) |
+| Wolfram Language | `wolfram` | 1988 | masa kontrolü (çalıştırılmadı) |
+| Stata | `stata` | 1985 | IDE/sunucu gerekir |
+| SAS | `sas` | 1976 | IDE/sunucu gerekir |
+| J | `jlang` | 1990 | masa kontrolü (çalıştırılmadı) |
+| q / kdb+ | `qkdb` | 2003 | masa kontrolü (çalıştırılmadı) |
+| Chapel | `chapel` | 2009 | masa kontrolü (çalıştırılmadı) |
+| CUDA C++ | `cuda` | 2007 | masa kontrolü (çalıştırılmadı) |
+| Harbour | `harbour` | 1999 | masa kontrolü (çalıştırılmadı) |
+| fish | `fish` | 2005 | masa kontrolü (çalıştırılmadı) |
+| Nushell | `nushell` | 2019 | masa kontrolü (çalıştırılmadı) |
+| Makefile (GNU Make) | `makefile` | 1976 | masa kontrolü (çalıştırılmadı) |
+| CMake | `cmake` | 2000 | masa kontrolü (çalıştırılmadı) |
+| Nix | `nix` | 2003 | masa kontrolü (çalıştırılmadı) |
+| jq | `jq` | 2012 | masa kontrolü (çalıştırılmadı) |
+| Vim script | `vimscript` | 1991 | ✅ vim |
+| AutoHotkey | `autohotkey` | 2003 | masa kontrolü (çalıştırılmadı) |
+| AutoIt | `autoit` | 1999 | masa kontrolü (çalıştırılmadı) |
+| AppleScript | `applescript` | 1993 | masa kontrolü (çalıştırılmadı) |
+| VBA | `vba` | 1993 | IDE/sunucu gerekir |
+| VBScript | `vbscript` | 1996 | ✅ cscript |
+| QBasic / QuickBASIC | `qbasic` | 1991 | masa kontrolü (çalıştırılmadı) |
+| FreeBASIC | `freebasic` | 2004 | masa kontrolü (çalıştırılmadı) |
+| PureBasic | `purebasic` | 1998 | masa kontrolü (çalıştırılmadı) |
+| GML (GameMaker Language) | `gml` | 1999 | IDE/sunucu gerekir |
+| Visual FoxPro | `foxpro` | 1995 | IDE/sunucu gerekir |
+| Ring | `ring` | 2016 | masa kontrolü (çalıştırılmadı) |
+| Red | `red` | 2011 | masa kontrolü (çalıştırılmadı) |
+| REXX | `rexx` | 1979 | masa kontrolü (çalıştırılmadı) |
+| ABAP | `abap` | 1983 | IDE/sunucu gerekir |
+| Apex (Salesforce) | `apex` | 2006 | IDE/sunucu gerekir |
+| PL/SQL | `plsql` | 1991 | IDE/sunucu gerekir |
+| T-SQL (Transact-SQL) | `tsql` | 1987 | IDE/sunucu gerekir |
+| Solidity | `solidity` | 2014 | IDE/sunucu gerekir |
+| Ballerina | `ballerina` | 2017 | masa kontrolü (çalıştırılmadı) |
+| Haxe | `haxe` | 2005 | masa kontrolü (çalıştırılmadı) |
+| Hack | `hack` | 2014 | masa kontrolü (çalıştırılmadı) |
+| Smalltalk | `smalltalk` | 1972 | masa kontrolü (çalıştırılmadı) |
+| Eiffel | `eiffel` | 1986 | IDE/sunucu gerekir |
+| VHDL | `vhdl` | 1987 | masa kontrolü (çalıştırılmadı) |
+| Verilog | `verilog` | 1984 | masa kontrolü (çalıştırılmadı) |
+| GLSL | `glsl` | 2004 | IDE/sunucu gerekir |
+| Arduino | `arduino` | 2005 | IDE/sunucu gerekir |
+| Processing | `processing` | 2001 | masa kontrolü (çalıştırılmadı) |
+| Pawn | `pawn` | 1998 | masa kontrolü (çalıştırılmadı) |
+| MQL5 | `mql5` | 2009 | IDE/sunucu gerekir |
+| MIPS Assembly | `mips` | 1985 | masa kontrolü (çalıştırılmadı) |
+| ARM64 Assembly | `armasm` | 2011 | masa kontrolü (çalıştırılmadı) |
+| RISC-V Assembly | `riscv` | 2010 | masa kontrolü (çalıştırılmadı) |
+| Prolog | `prolog` | 1972 | masa kontrolü (çalıştırılmadı) |
+| Pony | `pony` | 2015 | masa kontrolü (çalıştırılmadı) |
+| Modula-2 | `modula2` | 1978 | masa kontrolü (çalıştırılmadı) |
+| Io | `iolang` | 2002 | masa kontrolü (çalıştırılmadı) |
+| PostScript | `postscript` | 1982 | masa kontrolü (çalıştırılmadı) |
+| Brainfuck | `brainfuck` | 1993 | ✅ yerleşik yorumlayıcı |
+| PL/pgSQL | `plpgsql` | 1998 | masa kontrolü (çalıştırılmadı) |
+| Simula | `simula` | 1967 | masa kontrolü (çalıştırılmadı) |
+| ActionScript 3 | `actionscript` | 2006 | IDE/sunucu gerekir |
+| Small Basic | `smallbasic` | 2008 | masa kontrolü (çalıştırılmadı) |
 
 `/calistir` kodu senin derleyicilerinle çalıştırır. **Bu bir güvenlik kum havuzu değildir**:
 kod senin kullanıcı yetkilerinle çalışır, güvenmediğin kodu çalıştırma.
@@ -283,7 +386,7 @@ adresleri (127.0.0.1, 192.168.x.x ...) `/oku` ile açılmaz. `/web off`, `--no-w
 
 ```bash
 python -B -m unittest discover -s tests -t .     # 439 birim testi
-python -B tools/test_langs.py                     # 35 dilin programlarını kurulu derleyicilerle çalıştırır
+python -B tools/test_langs.py                     # 135 dilin programlarını kurulu derleyicilerle çalıştırır
 python -B tools/build_vocab.py --report          # 60.000 kelimelik sözlüğü yerel kaynaklardan yeniden üretir
 python -B tools/build_lexicon.py                  # 500.000 kelimelik ek sözlüğü (Vosk + Vikipedi) yeniden üretir
 python -B tools/build_forms.py                    # 5.000.000 çekim biçimini tam sayar, yazar ve yeniden sayarak doğrular

@@ -79,11 +79,11 @@ KB: List[Entry] = [
           "Ben nexus'um: terminalde ve tarayıcıda çalışan, kendi kural tabanlı motoruyla "
           "tamamen yerel bir yapay zekâ asistanıyım. Bulut modeli yok, API anahtarı yok; "
           "internet yalnızca sen web araması istersen (ya da nexus-code/nexus-deep'te yerel "
-          "cevap yoksa) kullanılır. 35 programlama dilinde çalışan kod üretirim, Türkçe "
+          "cevap yoksa) kullanılır. 135 programlama dilinde çalışan kod üretirim, Türkçe "
           "kelimeleri kök ve eklerine ayırırım (evlendirecekler -> ev + len + dir + ecek + ler), "
           "web sayfası, 3B model (nexus-3d) ve video (nexus-video) dosyaları oluştururum."),
     Entry("yetenek", ("ne yapabilirsin", "ozelliklerin", "neler yaparsin", "komutlar"),
-          "Yapabildiklerim: 35 dilde kod (görev örnekleri, döngü üretici, sözdizimi, dil "
+          "Yapabildiklerim: 135 dilde kod (görev örnekleri, döngü üretici, sözdizimi, dil "
           "karşılaştırma, bu bilgisayarda `/calistir` ile çalıştırma), geliştirici araçları "
           "(base64, hash, regex, birim çevirme, alt ağ, cron...), 400'ü aşkın bilgi kartı, "
           "60.000 kelimelik sözlük, morfem analizi (/morph), aritmetik, web araması ve sayfa "
@@ -741,7 +741,7 @@ class AnswerEngine:
                 return f
 
         if re.fullmatch(r"(merhaba|selam|selamlar|hey|hi|hello|gunaydin|iyi aksamlar|iyi geceler)[\s!.]*", n):
-            return ("Merhaba! Ben nexus, tamamen yerel çalışıyorum. 35 dilde kod yazabilirim "
+            return ("Merhaba! Ben nexus, tamamen yerel çalışıyorum. 135 dilde kod yazabilirim "
                     "(\"python'da fibonacci yaz\"), web sayfası, 3B model ve video üretebilirim "
                     "(\"3d kırmızı küp yap\", \"gün batımı videosu yap\"), kelimeleri köklerine "
                     "ayırabilirim (`/morph evlendirecekler`). Tüm komutlar: `/help`. Ne yapalım?")
@@ -788,7 +788,7 @@ class AnswerEngine:
         if any(k in n for k in ("sinirlarin", "sinirin ne", "ne yapamazsin",
                                 "zayif yonlerin", "eksiklerin", "ne bilmiyorsun")):
             return ("Sınırlarımı açıkça söyleyeyim: dış model kullanmam; asıl işi kendi kural tabanlı "
-                    "motorum yapar ve o da **bilgi kartları + 35 dil paketi + sözlük + morfoloji + "
+                    "motorum yapar ve o da **bilgi kartları + 135 dil paketi + sözlük + morfoloji + "
                     "aritmetik** kadar bilir. Her modelin sıfırdan eğitilmiş küçük bir sinir ağı "
                     "olabilir (`/sinir`); yalnızca kurallar cevapsız kalınca, doğruluğu garanti "
                     "olmadığını yazarak taslak verir. Kartta olmayan bir konuda bilgi uydurmam, "
@@ -854,7 +854,7 @@ class AnswerEngine:
             return self._format_hits(hits)
 
         if any(k in n for k in ("kod", "fonksiyon", "sinif", "class", "script", "betik")):
-            intro = ("Kod isteğini aldım. 35 dilde hazır görevlerim (fibonacci, asal sayılar, "
+            intro = ("Kod isteğini aldım. 135 dilde hazır görevlerim (fibonacci, asal sayılar, "
                      "sıralama, sınıf, dosya, hata yakalama...), döngü üreticim ve sözdizimi "
                      "örneklerim var: \"rust'ta asal sayı bulan program yaz\", \"go'da 1'den 100'e "
                      "kadar çift sayıları topla\", \"kotlin'de for döngüsü\" gibi yaz. Dil "

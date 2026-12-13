@@ -29,7 +29,7 @@ LOGO = r"""
 
 COMMANDS = {
     "/calistir": "Son üretilen kodu bu bilgisayarda çalıştırır (/run · -y onaysız)",
-    "/diller": "35 programlama dilini ve kurulu derleyicileri listeler (/langs)",
+    "/diller": "135 programlama dilini ve kurulu derleyicileri listeler (/langs)",
     "/video": "Metinden video üretir: /video gün batımında tekne (MP4; \"gif\" yazarsan GIF de)",
     "/3d": "Metinden 3B model üretir: /3d bir masa ve dört sandalye (OBJ, STL, glTF, HTML)",
     "/muzik": "Makam ve usulle şarkı besteler: /muzik hicaz aksak hüzünlü (MP3/WAV, MIDI, güfte)",
@@ -57,7 +57,7 @@ ALIASES = {"/neural": "/sinir", "/run": "/calistir", "/langs": "/diller", "/page
 
 def show_logo() -> None:
     console.print(Text(LOGO, style="bold cyan"))
-    console.print(f"  [dim]v{__version__} · yerel AI asistanı · kendi motor · 35 dil · nexus-video · nexus-3d · nexus-musix · nexus-foto[/dim]\n")
+    console.print(f"  [dim]v{__version__} · yerel AI asistanı · kendi motor · 135 dil · nexus-video · nexus-3d · nexus-musix · nexus-foto[/dim]\n")
 
 
 def models_table(current: Optional[str] = None) -> Table:

@@ -13,6 +13,7 @@ import unittest
 from typing import Dict, List, Sequence, Set, Tuple
 
 from nexus import kb
+from nexus.langs import LANG_KEYS as _LANG_KEYS
 from nexus.kb import errors as E
 from nexus.textutil import fold
 
@@ -29,12 +30,8 @@ ORIGINAL_TOPICS = frozenset((
     "test", "typescript", "unlu uyumu", "uyku", "yapay zeka", "yazma", "yemek", "yetenek", "zaman",
 ))
 
-# 35 dil anahtarı (nexus/langs/__init__.py LANG_KEYS).
-LANG_KEYS = frozenset((
-    "python", "javascript", "typescript", "java", "c", "cpp", "csharp", "go", "rust", "kotlin", "swift", "php",
-    "ruby", "dart", "lua", "luau", "gdscript", "r", "julia", "perl", "scala", "haskell", "elixir", "clojure",
-    "fsharp", "zig", "nim", "vbnet", "fortran", "pascal", "assembly", "sql", "bash", "powershell", "batch",
-))
+# Dil paketi anahtarları (nexus/langs LANG_KEYS: 1.8.0'dan beri 135 dil).
+LANG_KEYS = frozenset(_LANG_KEYS)
 
 # Tek başına anahtar olmaması gereken, başka soruları kaçıracak genel kelimeler.
 GENERIC_SINGLE_WORDS = frozenset((

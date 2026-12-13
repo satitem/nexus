@@ -4,7 +4,7 @@
 Çıktılar (--cikti klasörüne):
   wiki.txt          Türkçe Vikipedi düz metni (nexus-core, nexus-deep)
   wiki-giris.txt    her maddenin giriş paragrafı (nexus-mini)
-  kod.txt           kaynak kod: bu makinedeki Python dosyaları + nexus'un 35 dil paketindeki örnekler (nexus-code)
+  kod.txt           kaynak kod: bu makinedeki Python dosyaları + nexus'un 135 dil paketindeki örnekler (nexus-code)
   video-kelime.tsv  "kelime<TAB>etiket" örnekleri (nexus-video)
   3d-kelime.tsv     "kelime<TAB>etiket" örnekleri (nexus-3d)
 
@@ -136,7 +136,7 @@ def _code_roots() -> List[Path]:
 
 
 def _lang_examples() -> List[str]:
-    """nexus'un 35 dil paketindeki çalışan örnekler (görevler, sözdizimi, ekler)."""
+    """nexus'un 135 dil paketindeki çalışan örnekler (görevler, sözdizimi, ekler)."""
     from nexus import langs
     from nexus.langs._schema import TASKS
     titles = {t.key: t.title for t in TASKS}
@@ -161,7 +161,7 @@ def build_code(out: Path, max_chars: int, roots: Optional[Sequence[Path]] = None
     n = files = 0
     examples = _lang_examples()
     with open(out / "kod.txt", "w", encoding="utf-8", newline="\n") as f:
-        # Dil paketi örnekleri küçük ama değerli: 8 kez tekrarlanır (35 dilin söz dizimi).
+        # Dil paketi örnekleri küçük ama değerli: 8 kez tekrarlanır (135 dilin söz dizimi).
         for _ in range(8):
             for ex in examples:
                 f.write(ex + "\n")

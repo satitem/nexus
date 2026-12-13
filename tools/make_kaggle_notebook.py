@@ -214,7 +214,7 @@ Hazır ağırlık yok: bu defter ağları **rastgele başlangıçtan** eğitir.
 | nexus-mini | karakter dil modeli (256 bağlam) | Türkçe Vikipedi madde girişleri |
 | nexus-core | karakter dil modeli (256 bağlam) | Türkçe Vikipedi |
 | nexus-deep | karakter dil modeli (512 bağlam) | Türkçe Vikipedi |
-| nexus-code | karakter dil modeli (256 bağlam) | bu makinedeki Python kaynakları + nexus'un 35 dil örneği |
+| nexus-code | karakter dil modeli (256 bağlam) | bu makinedeki Python kaynakları + nexus'un 135 dil örneği |
 | nexus-video | kelime sınıflandırıcı | nexus-video sözlüğünden üretilen yazım hatalı/ekli kelimeler |
 | nexus-3d | kelime sınıflandırıcı | nexus-3d sözlüğünden üretilen yazım hatalı/ekli kelimeler |
 

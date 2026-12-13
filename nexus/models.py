@@ -9,7 +9,7 @@ Sohbet modelleri (nexus-mini, nexus-core, nexus-code, nexus-deep — hepsi 0.2) 
   * bilgi kartları (answer.py — 57 klasik kart + nexus/kb — 345 kart = 402 kart)
   * morfoloji      (morphology.py — 1540 Türkçe + 521 İngilizce kök)
   * aritmetik      (answer.py — güvenli ifade değerlendirici)
-ve sırayla şu becerileri dener (skills.py): video, 3B, web sayfası, kod (35 programlama dili),
+ve sırayla şu becerileri dener (skills.py): video, 3B, web sayfası, kod (135 programlama dili),
 geliştirici araçları, yerel Vikipedi, web erişimi (isteğe bağlı), sözlük (60 bin temel + 500 bin ek
 kelime). Yazım hataları (spell.py) her modelde yönlendirmeden önce düzeltilir.
 
@@ -159,7 +159,7 @@ MODELS: List[NexusModel] = [
         use_math=True,
         search_depth=2,
         code_bias=False,
-        description=("Tüm alt sistemler ve beceriler açık: kod (35 dil), web sayfası, 3B model, "
+        description=("Tüm alt sistemler ve beceriler açık: kod (135 dil), web sayfası, 3B model, "
                      "video, geliştirici araçları, sözlük; web yalnızca açıkça istenince. "
                      "Varsayılan model."),
         kind="chat",
@@ -174,7 +174,7 @@ MODELS: List[NexusModel] = [
     NexusModel(
         key="nexus-code",
         name="nexus-code 0.2",
-        tagline="35 dilde kod ve komut modu",
+        tagline="135 dilde kod ve komut modu",
         ram_mb=67,
         speed="★★★★☆",
         depth="★★★★☆",
@@ -184,7 +184,7 @@ MODELS: List[NexusModel] = [
         use_math=True,
         search_depth=3,
         code_bias=True,
-        description=("35 programlama dilinde çalışan kod, dil karşılaştırma ve sözdizimi; kod "
+        description=("135 programlama dilinde çalışan kod, dil karşılaştırma ve sözdizimi; kod "
                      "kartlarını öne alır. Yerelde cevap yoksa (web açıksa) Vikipedi'ye bakar."),
         kind="chat",
         skills=CHAT_SKILLS,

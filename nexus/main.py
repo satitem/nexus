@@ -360,7 +360,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("-m", "--model", help="Model adı veya numarası (1-8)")
     p.add_argument("--morph", nargs="+", metavar="KELIME", help="Morfem analizi yap ve çık")
     p.add_argument("--list", action="store_true", help="Modelleri listele ve çık")
-    p.add_argument("--diller", action="store_true", help="35 dili ve kurulu derleyicileri listele")
+    p.add_argument("--diller", action="store_true", help="135 dili ve kurulu derleyicileri listele")
     p.add_argument("--kod", metavar="ISTEK", help="nexus-code ile tek bir kod isteği yanıtla")
     p.add_argument("--video", metavar="ISTEK", help="video üret (nexus-video) ve çık")
     p.add_argument("--saniye", type=float, help="--video (en çok 12) ya da --muzik (en çok 180) için süre")
