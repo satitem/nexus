@@ -5,11 +5,13 @@ Hazır model ya da dış API yoktur: ağların mimarisi ve eğitim kodu bu depod
 ağırlıklar `NEXUS_SINIR` klasöründe (varsayılan ~/.nexus/sinir) `<model>.npz` olarak durur;
 dosya yoksa nexus eskisi gibi yalnızca kurallarla çalışır. Çıkarım yalnızca numpy ister.
 
-Ağlar (hepsi ~10,8 milyon parametre: d=384, 6 katman, 6 dikkat başı):
+Ağlar (nexus-code dışında hepsi ~10,8 milyon parametre: d=384, 6 katman, 6 dikkat başı):
   * nexus-mini  — dil modeli, Vikipedi madde girişleri  -> kayıtsız "X nedir" için tanım taslağı
   * nexus-core  — dil modeli, Türkçe Vikipedi            -> tanım taslağı
   * nexus-deep  — dil modeli, Türkçe Vikipedi, 512 karakter bağlam -> daha uzun taslak
-  * nexus-code  — dil modeli, kaynak kod                  -> şablonu olmayan kod istekleri için taslak
+  * nexus-code  — ~60 M parametreli BPE dil modeli (d=640, 10 katman), gerçek kod (Rosetta Code,
+                  CodeSearchNet, github-code-clean) + 135 dil paketi -> kod isteğini önce ağ yazar;
+                  aday derleyici/ayrıştırıcıdan (çalıştırmadan) geçmezse hazır örnek gösterilir
   * nexus-video — kelime sınıflandırıcı                   -> anlaşılmayan kelimeyi video sözlüğüne eşler
   * nexus-3d    — kelime sınıflandırıcı                   -> anlaşılmayan kelimeyi 3B sözlüğüne eşler
   * nexus-musix — dil modeli, makam müziği notası (SymbTr) -> makam/usul/güfteli şarkı notası
@@ -122,7 +124,7 @@ def _fmt_int(n: int) -> str:
 def status() -> str:
     """Ağların durumu (Markdown)."""
     lines = ["**nexus sinir ağları** — sıfırdan eğitilmiş, her modelin kendi ağı (hedef: "
-             f"{_fmt_int(TARGET_STEPS)} adım, ~10,8 M parametre)", "",
+             f"{_fmt_int(TARGET_STEPS)} adım; ~10,8 M parametre, nexus-code ~60 M)", "",
              f"Ağırlık klasörü: `{weights_dir()}`", ""]
     if not numpy_ok():
         lines.append("_numpy kurulu değil; ağlar için `pip install numpy` gerekir._")
