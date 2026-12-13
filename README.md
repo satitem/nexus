@@ -15,6 +15,40 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
  ╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝
 ```
 
+## 1.9.0'da neler yeni?
+
+- **nexus-code 2 — kodu ağ kendisi yazar:** kod isteğinde önce nexus-code'un sinir ağı yazar. Ağ
+  4 aday üretir; adaylar bu bilgisayardaki derleyici/ayrıştırıcıdan **çalıştırılmadan** geçirilir
+  (`python compile()`, `node --check`, `bash -n`, `javac`, `gcc/clang -fsyntax-only`, MSVC `/Zs` …)
+  ve geçen ilk aday gösterilir. Hiçbiri geçmezse ya da başka bir dile kaymışsa paketteki test
+  edilmiş örnek gelir. İstekte **hazır** geçerse ("hazır python fibonacci") doğrudan paketin örneği
+  gösterilir. Ağın kodu yalnızca "çalıştır" dersen çalıştırılır.
+- **Yeni ağ:** 60.049.920 parametreli Transformer (d=640, 10 katman, 10 dikkat başı, 512 parça
+  bağlam), 16.384 parçalık bayt düzeyinde BPE kodlayıcı (`nexus/neural/bpe.py`). Sıfırdan eğitildi;
+  hazır ağırlık, dış model ya da API yok.
+- **Gerçek kod verisi** (`tools/kod_veri.py`): Rosetta Code (125 dil, 98,8 M karakter), CodeSearchNet
+  (Python, Java, JavaScript, Go, PHP, Ruby) ve github-code-clean'in yalnızca izin verici lisanslı
+  dosyaları + 135 dil paketinin örnekleri — toplam 1,59 GB metin, 437,4 M parça.
+- **Eğitim** (Colab TPU v5e-1): 29.500 adım (1,93 saat, sınama kaybı 1,657), ardından Rosetta Code
+  ağırlıklı veriyle 3.500 adım ince ayar (`kod_veri.py --ince-ayar`, `sinir_egit.py --baslangic`;
+  sınama kaybı 1,642). Ağırlıklar depoda değil: `nexus-code.npz` (~120 MB) `~/.nexus/sinir/`
+  klasörüne (ya da `NEXUS_SINIR`) konunca etkinleşir; yoksa nexus eskisi gibi hazır örnekleri gösterir.
+- **Ölçüm** (12 görev × 6 dil, yalnızca derleme/ayrıştırma; kod çalıştırılmadı):
+
+  | Dil | Python | JavaScript | C | C++ | Java | Bash | Toplam |
+  |---|---|---|---|---|---|---|---|
+  | derleyiciden geçen | 11/12 | 12/12 | 9/12 | 3/12 | 9/12 | 9/12 | **53/72** |
+
+  Eğitimde hiç görülmeyen (sınamaya ayrılmış) 8 Rosetta görevinde: Python 7/8, JavaScript 7/8,
+  C 4/8, Java 5/8. Bir istek bu bilgisayarda (numpy, işlemci) ~35–50 saniye sürer.
+- **Dürüst not:** "derleniyor" "doğru çalışıyor" demek değil. Ağın yazdığı Python kodlarını tek tek
+  okuduğumda 12 görevin yalnızca **1'i** doğruydu (asal sayı denetimi); Fibonacci, EBOB, FizzBuzz
+  gibi işlerde ağ akıcı görünen ama yanlış mantık yazıyor. Bu, 60 M parametre ve ~1,1 milyar parça
+  eğitimle küçük bir ağın sınırı. Bu yüzden ağın kodu her zaman "mantığı doğrulanmadı" uyarısıyla
+  gelir; doğru örnek için isteğe **hazır** ekle.
+- **Düzeltmeler:** C/C++ sözdizimi denetimi artık bağlama (link) yapmaz (`main`'siz işlev de
+  denetlenir); ağın yazdığı tek başına Java metodu `Main` sınıfına sarılır.
+
 ## 1.8.1'de neler yeni?
 
 - **Kod ağı eğitildi:** nexus-code'un ağı (10,8 M parametre) 135 dilin örnekleriyle sıfırdan
@@ -115,7 +149,7 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
 |---|---|---|---|
 | 1 | `nexus-mini 0.2` | sohbet | olgu + aritmetik + geliştirici araçları + sözlük + yerel Vikipedi; dosya üretmez, en hızlısı |
 | 2 | `nexus-core 0.2` | sohbet | tüm beceriler (varsayılan); web yalnızca açıkça istenince |
-| 3 | `nexus-code 0.2` | sohbet | 135 dilde kod; yerelde cevap yoksa (web açıksa) Vikipedi'ye bakar |
+| 3 | `nexus-code 0.2` | sohbet | 135 dilde kod; ağırlıklar varsa kodu önce kendi sinir ağı yazar (derleyici denetimli), yoksa hazır örnek; yerelde cevap yoksa (web açıksa) Vikipedi'ye bakar |
 | 4 | `nexus-deep 0.2` | sohbet | en geniş kart araması + web yedeği |
 | 5 | `nexus-video` | video | her mesaj bir video istemi → MP4 + PNG afiş (istemde "gif" geçerse GIF de) |
 | 6 | `nexus-3d` | 3B | her mesaj bir 3B istem → OBJ+MTL, STL, glTF, PNG, HTML görüntüleyici |

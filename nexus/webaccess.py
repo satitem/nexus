@@ -320,7 +320,7 @@ def _version() -> str:
         from . import __version__
         return str(__version__)
     except Exception:
-        return "1.8.1"
+        return "1.9.0"
 
 
 def _user_agent() -> str:
