@@ -574,7 +574,10 @@ def main(argv=None) -> int:
         """Sınama kaybını ölçer; iyileştiyse ağırlıkları en iyi olarak saklar (ezber koruması)."""
         import jax
         x, y = r.val
-        bs = max(8, r.cfg["batch"] * 4)
+        # logit belleği: yığın × bağlam × sözlük. BPE (16384) ağında 256'lık yığın ~16 GB isteyip v5e'nin
+        # HBM'ini aşıyordu; yığın, logitler ~1 GB (f32) kalacak şekilde sınırlanır
+        V = int(r.cfg.get("vocab_size") or len(r.cfg["vocab"]))
+        bs = max(8, min(r.cfg["batch"] * 4, (1 << 28) // max(1, int(x.shape[1]) * V)))
         tot = cnt = 0.0
         for i in range(0, int(x.shape[0]), bs):
             a_, b_ = r.eval_fn(r.state["p"], x[i:i + bs], y[i:i + bs])
