@@ -733,8 +733,9 @@ class AnswerEngine:
         foot = f"_{NN.footer(self.profile.key)}_"
         if w.checked:
             lines = [f"**{title}** · _nexus-code ağı kendisi yazdı_", "", codegen._code_block(w.code, fence), "",
-                     f"✓ **{w.tool}** ile derleme/sözdizimi denetiminden geçti — kod çalıştırılmadı; "
-                     f"\"çalıştır\" dersen çalıştırırım."]
+                     f"✓ **{w.tool}** ile derleme/sözdizimi denetiminden geçti — kod çalıştırılmadı.",
+                     "⚠ **Mantığı doğrulanmadı:** bu boyuttaki ağ (~60 M parametre) çoğu zaman derlenen ama "
+                     "yanlış sonuç veren kod yazar; kullanmadan önce oku. \"çalıştır\" dersen çalıştırırım."]
             if kind != "unknown":
                 lines.append("_Paketteki test edilmiş örnek için isteğe **hazır** ekle "
                              f"(ör. \"hazır {pack.name.lower()} {tr_title.lower()}\")._")

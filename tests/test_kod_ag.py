@@ -181,6 +181,7 @@ class AnswerRoutingTest(unittest.TestCase):
     def test_net_writes_first(self):
         r = self._ask(FakeBpeNet([GOOD_PY]), "python'da fibonacci yaz")
         self.assertIn("ağı kendisi yazdı", r.text)
+        self.assertIn("Mantığı doğrulanmadı", r.text)
         self.assertIn("print(fib(10))", r.text)
         self.assertIn("python compile()", r.text)
         last = self.engine.state.get("codegen.last")
