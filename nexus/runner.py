@@ -45,6 +45,7 @@ DEFAULT_COMPILE_TIMEOUT = 180.0
 HEAVY_TOOLCHAINS = frozenset({
     "javac", "java", "kotlinc", "scala", "scala-cli", "dotnet", "dotnet fsi",
     "ghc", "runghc", "stack", "clojure", "clj", "lein", "swift", "julia",
+    "groovy", "matlab", "processing-java", "MARS", "RARS", "haxe --interp", "ponyc", "mlton",
 })
 
 
@@ -84,6 +85,8 @@ class Plan:
     toolchain: str
     steps: List[Step]
     stdout_filter: Optional[Callable[[str], str]] = None
+    default_stdin: bytes = b""        # kullanıcı girdi vermezse (ör. sed'in en az bir satıra ihtiyacı var)
+    stderr_as_stdout: bool = False    # program çıktısını stderr'e yazan araçlar (ör. cmake message)
 
 
 Builder = Callable[[Path, str], Optional[Plan]]
@@ -97,15 +100,34 @@ def _expand(pattern: str) -> List[str]:
     return sorted(glob.glob(os.path.expandvars(os.path.expanduser(pattern))))
 
 
+def _impostor(name: str, path: str) -> bool:
+    """Aynı adı taşıyan başka bir program mı? mmc.exe Windows'un Yönetim Konsolu, Git'in factor'ı
+    coreutils'in asal çarpan aracı, JDK'nın jconsole'u bir Java izleme penceresidir."""
+    if name == "mmc":
+        root = (os.environ.get("SystemRoot") or r"C:\Windows").lower()
+        return path.lower().startswith(root)
+    if name == "jconsole":
+        folder = os.path.dirname(path)
+        return any(os.path.isfile(os.path.join(folder, j + EXE)) for j in ("javac", "java"))
+    if name == "factor":
+        try:
+            out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=10,
+                                 stdin=subprocess.DEVNULL)
+            return "coreutils" in (out.stdout + out.stderr).lower()
+        except Exception:
+            return False
+    return False
+
+
 @lru_cache(maxsize=None)
 def _find(name: str, extra: Tuple[str, ...] = ()) -> Optional[str]:
     """Aracı önce PATH'te, sonra bilinen ek konumlarda arar."""
     path = shutil.which(name)
-    if path:
+    if path and not _impostor(name, path):
         return path
     for pattern in extra:
         for hit in reversed(_expand(pattern)):   # en yeni sürüm sonda sıralanır
-            if os.path.isfile(hit):
+            if os.path.isfile(hit) and not _impostor(name, hit):
                 return hit
     return None
 
@@ -530,6 +552,368 @@ def _batch(workdir: Path, filename: str) -> Optional[Plan]:
     return Plan("cmd", [Step([comspec, "/d", "/c", ".\\" + filename])])
 
 
+# --------------------------------------------------------------------------
+# 1.8.0 ek diller (100 dil)
+# --------------------------------------------------------------------------
+
+_GIT_USR = (r"%ProgramFiles%\Git\usr\bin", r"%LocalAppData%\Programs\Git\usr\bin")
+_GIT_MINGW = (r"%ProgramFiles%\Git\mingw64\bin", r"%LocalAppData%\Programs\Git\mingw64\bin")
+
+
+def _in(dirs: Sequence[str], *names: str) -> Tuple[str, ...]:
+    """Windows'ta Git for Windows gibi PATH'e eklenmeyen klasörlerdeki araçlar."""
+    return tuple(d + "\\" + n + ".exe" for d in dirs for n in names) if IS_WINDOWS else ()
+
+
+def _cc(names: Sequence[str], args: Sequence[str], extra: Tuple[str, ...] = (),
+        exe_name: str = "main") -> Builder:
+    """Derle + çalıştır: <araç> args ({src} = kaynak, {exe} = çıktı), ardından çıktı dosyası."""
+    def build(workdir: Path, filename: str) -> Optional[Plan]:
+        for name in names:
+            path = _find(name, extra)
+            if path:
+                exe = str(workdir / (exe_name + EXE))
+                argv = [path] + [a.replace("{src}", filename).replace("{exe}", exe) for a in args]
+                return Plan(name, [Step(argv, "compile"), Step([exe])])
+        return None
+    return build
+
+
+def _when(cond: Callable[[], bool], builder: Builder) -> Builder:
+    def build(workdir: Path, filename: str) -> Optional[Plan]:
+        return builder(workdir, filename) if cond() else None
+    return build
+
+
+def _plan_opts(builder: Builder, **opts: object) -> Builder:
+    """Bir planın default_stdin / stderr_as_stdout / stdout_filter alanlarını ayarlar."""
+    def build(workdir: Path, filename: str) -> Optional[Plan]:
+        plan = builder(workdir, filename)
+        if plan is not None:
+            for key, value in opts.items():
+                setattr(plan, key, value)
+        return plan
+    return build
+
+
+def _jar(env_name: str, patterns: Sequence[str], args: Sequence[str], toolchain: str) -> Builder:
+    """java -jar <jar> args <dosya> — MARS/RARS gibi tek jar'lık benzeticiler."""
+    def build(workdir: Path, filename: str) -> Optional[Plan]:
+        java = _find("java")
+        if not java:
+            return None
+        jar = os.environ.get(env_name, "")
+        if not os.path.isfile(jar):
+            hits = [h for p in patterns for h in _expand(p) if os.path.isfile(h)]
+            if not hits:
+                return None
+            jar = hits[-1]
+        return Plan(toolchain, [Step([java, "-jar", jar, *args, filename])])
+    return build
+
+
+def _vimscript(workdir: Path, filename: str) -> Optional[Plan]:
+    """`echo` çıktısı Ex kipinde stdout'a gitmez; redir ile yakalanıp %print ile yazdırılır."""
+    vim = _find("vim", _in(_GIT_USR, "vim") + ((r"%ProgramFiles%\Vim\vim*\vim.exe",) if IS_WINDOWS else ()))
+    if not vim:
+        return None
+    return Plan("vim", [Step([vim, "-Es", "-u", "NONE", "-N", "-c", "set encoding=utf-8",
+                              "-c", "redir => g:nx", "-c", "source " + filename, "-c", "redir END",
+                              "-c", "put =substitute(g:nx, '^\\n', '', '')", "-c", "1d",
+                              "-c", "%print", "-c", "qa!"])])
+
+
+def _delphi(workdir: Path, filename: str) -> Optional[Plan]:
+    exe = str(workdir / (Path(filename).stem + EXE))
+    for name in ("dcc64", "dcc32"):
+        path = _find(name)
+        if path:
+            return Plan(name, [Step([path, "-Q", filename], "compile"), Step([exe])])
+    fpc = _find("fpc")
+    if fpc:
+        return Plan("fpc -Mdelphi", [Step([fpc, "-Mdelphi", "-v0", filename], "compile"), Step([exe])])
+    return None
+
+
+def _haxe(workdir: Path, filename: str) -> Optional[Plan]:
+    haxe = _find("haxe")
+    if not haxe:
+        return None
+    return Plan("haxe --interp", [Step([haxe, "--main", Path(filename).stem, "--interp"], slow=True)])
+
+
+def _matlab(workdir: Path, filename: str) -> Optional[Plan]:
+    matlab = _find("matlab")
+    if not matlab:
+        return None
+    return Plan("matlab", [Step([matlab, "-batch", Path(filename).stem], slow=True)])
+
+
+def _processing(workdir: Path, filename: str) -> Optional[Plan]:
+    """Processing taslak klasörünün adı ana .pde dosyasıyla aynı olmalı: <workdir>/main/main.pde."""
+    pj = _find("processing-java")
+    if not pj:
+        return None
+    sketch = workdir / Path(filename).stem
+    src = workdir / filename
+    if src.is_file():
+        sketch.mkdir(exist_ok=True)
+        shutil.move(str(src), str(sketch / filename))
+    return Plan("processing-java", [Step([pj, f"--sketch={sketch}", "--run"], slow=True)])
+
+
+def _vhdl(workdir: Path, filename: str) -> Optional[Plan]:
+    ghdl = _find("ghdl")
+    if not ghdl:
+        return None
+    return Plan("ghdl", [Step([ghdl, "-a", filename], "compile"), Step([ghdl, "-e", "main"], "compile"),
+                         Step([ghdl, "-r", "main"])])
+
+
+def _drop_finish(out: str) -> str:
+    return "\n".join(ln for ln in out.split("\n") if "$finish called at" not in ln)
+
+
+def _verilog(workdir: Path, filename: str) -> Optional[Plan]:
+    iverilog, vvp = _find("iverilog"), _find("vvp")
+    if not iverilog or not vvp:
+        return None
+    return Plan("iverilog", [Step([iverilog, "-o", "main.vvp", filename], "compile"),
+                             Step([vvp, "-n", "main.vvp"])], stdout_filter=_drop_finish)
+
+
+def _mips(workdir: Path, filename: str) -> Optional[Plan]:
+    spim = _find("spim")
+    if spim:
+        return Plan("spim", [Step([spim, "-quiet", "-file", filename])])
+    return _jar("NEXUS_MARS_JAR", ("~/Mars*.jar", "~/Downloads/Mars*.jar", "~/mars/Mars*.jar"),
+                ("nc",), "MARS")(workdir, filename)
+
+
+def _pawn(workdir: Path, filename: str) -> Optional[Plan]:
+    cc, run = _find("pawncc"), _find("pawnrun")
+    if not cc or not run:
+        return None
+    return Plan("pawncc", [Step([cc, filename], "compile"), Step([run, Path(filename).stem + ".amx"])])
+
+
+def _plpgsql(workdir: Path, filename: str) -> Optional[Plan]:
+    """Çalışan bir PostgreSQL sunucusu gerekir: PGHOST / PGDATABASE / PGSERVICE ayarlıysa denenir."""
+    psql = _find("psql")
+    if not psql or not any(os.environ.get(v) for v in ("PGHOST", "PGDATABASE", "PGSERVICE")):
+        return None
+    return Plan("psql", [Step([psql, "-qAt", "-v", "ON_ERROR_STOP=1", "-f", filename])])
+
+
+def _purebasic(workdir: Path, filename: str) -> Optional[Plan]:
+    pb = _find("pbcompiler")
+    if not pb:
+        return None
+    exe = str(workdir / ("main" + EXE))
+    args = ([filename, "/CONSOLE", "/EXE", exe] if IS_WINDOWS else [filename, "--console", "--executable", exe])
+    return Plan("pbcompiler", [Step([pb, *args], "compile"), Step([exe])])
+
+
+def _smallbasic(workdir: Path, filename: str) -> Optional[Plan]:
+    if not IS_WINDOWS:
+        return None
+    sbc = _find("SmallBasicCompiler", (r"%ProgramFiles(x86)%\Microsoft\Small Basic\SmallBasicCompiler.exe",
+                                       r"%ProgramFiles%\Microsoft\Small Basic\SmallBasicCompiler.exe"))
+    if not sbc:
+        return None
+    exe = str(workdir / (Path(filename).stem + ".exe"))
+    return Plan("SmallBasicCompiler", [Step([sbc, filename], "compile"), Step([exe])])
+
+
+_BF_RUNNER = r'''
+import sys
+code = [c for c in open(sys.argv[1], encoding="utf-8").read() if c in "+-<>[].,"]
+jump, stack = {}, []
+for i, c in enumerate(code):
+    if c == "[":
+        stack.append(i)
+    elif c == "]":
+        if not stack:
+            sys.exit("Eslesmeyen ]")
+        j = stack.pop(); jump[i] = j; jump[j] = i
+if stack:
+    sys.exit("Eslesmeyen [")
+tape, p, ip, data, pos, out = bytearray(30000), 0, 0, sys.stdin.buffer.read(), 0, bytearray()
+while ip < len(code):
+    c = code[ip]
+    if c == "+": tape[p] = (tape[p] + 1) & 255
+    elif c == "-": tape[p] = (tape[p] - 1) & 255
+    elif c == ">": p += 1
+    elif c == "<": p -= 1
+    elif c == ".": out.append(tape[p])
+    elif c == ",":
+        tape[p] = data[pos] if pos < len(data) else 0
+        pos += 1
+    elif c == "[" and tape[p] == 0: ip = jump[ip]
+    elif c == "]" and tape[p] != 0: ip = jump[ip]
+    ip += 1
+sys.stdout.buffer.write(bytes(out))
+'''
+
+
+def _brainfuck(workdir: Path, filename: str) -> Optional[Plan]:
+    """Yerleşik yorumlayıcı (Python); kurulu bir bf/beef varsa önce o kullanılır."""
+    for name in ("bf", "beef"):
+        path = _find(name)
+        if path:
+            return Plan(name, [Step([path, filename])])
+    return Plan("brainfuck (python)", [Step([sys.executable, "-B", "-c", _BF_RUNNER, filename])])
+
+
+def _is_linux_arm64() -> bool:
+    import platform
+    return sys.platform.startswith("linux") and platform.machine().lower() in ("aarch64", "arm64")
+
+
+_EK_BUILDERS: Dict[str, List[Builder]] = {
+    # sistem
+    "ada": [_cc(("gnatmake",), ("-q", "{src}", "-o", "{exe}"))],
+    "cobol": [_cc(("cobc",), ("-x", "-free", "-o", "{exe}", "{src}"))],
+    "dlang": [_interp(("rdmd",)), _cc(("ldc2", "dmd"), ("{src}", "-of={exe}")), _cc(("gdc",), ("{src}", "-o", "{exe}"))],
+    "objectivec": [_when(lambda: sys.platform == "darwin",
+                         _cc(("clang",), ("-fobjc-arc", "{src}", "-framework", "Foundation", "-o", "{exe}")))],
+    "odin": [_interp(("odin",), before=("run",), after=("-file",))],
+    "vlang": [_interp(("v",), before=("run",))],
+    "delphi": [_delphi],
+    "mojo": [_interp(("mojo",), before=("run",))],
+    "crystal": [_interp(("crystal",), before=("run",))],
+    "vala": [_cc(("valac",), ("-o", "{exe}", "{src}"))],
+    # fonksiyonel
+    "ocaml": [_interp(("ocaml",))],
+    "sml": [_cc(("mlton",), ("-output", "{exe}", "{src}")), _interp(("poly",), before=("--script",))],
+    "erlang": [_interp(("escript",))],
+    "elm": [],
+    "purescript": [],
+    "rescript": [],
+    "gleam": [],
+    "idris": [_interp(("idris2",), after=("-x", "main"))],
+    "lean": [_interp(("lean",), before=("--run",))],
+    "mercury": [_cc(("mmc",), ("--make", "main"))],
+    # lisp ailesi
+    "commonlisp": [_interp(("sbcl",), before=("--script",)), _interp(("clisp",))],
+    "scheme": [_interp(("chibi-scheme",)), _interp(("guile",), before=("--no-auto-compile", "-s"))],
+    "racket": [_interp(("racket",))],
+    "emacslisp": [_interp(("emacs",), before=("-Q", "--script"))],
+    "fennel": [_interp(("fennel",))],
+    "janet": [_interp(("janet",))],
+    "hy": [_interp(("hy",))],
+    "logo": [_interp(("ucblogo", "logo"))],
+    "factor": [_interp(("factor",))],
+    "forth": [_interp(("gforth",))],
+    # betik
+    "awk": [_interp(("gawk", "awk"), before=("-f",), extra=_in(_GIT_USR, "gawk", "awk"))],
+    "sed": [_plan_opts(_interp(("sed",), before=("-f",), extra=_in(_GIT_USR, "sed")), default_stdin=b"\n")],
+    "tcl": [_interp(("tclsh", "tclsh86", "tclsh8.6"), extra=_in(_GIT_MINGW, "tclsh", "tclsh86"))],
+    "raku": [_interp(("raku", "perl6"))],
+    "groovy": [_interp(("groovy",))],
+    "coffeescript": [_interp(("coffee",))],
+    "livescript": [_interp(("lsc",))],
+    "moonscript": [_interp(("moon",))],
+    "wren": [_interp(("wren_cli", "wren"))],
+    "pike": [_interp(("pike",))],
+    # bilim
+    "matlab": [_matlab],
+    "octave": [_interp(("octave-cli", "octave"), before=("--quiet", "--no-gui"))],
+    "wolfram": [_interp(("wolframscript",), before=("-file",))],
+    "stata": [],
+    "sas": [],
+    "jlang": [_interp(("jconsole", "ijconsole"))],
+    "qkdb": [_interp(("q",))],
+    "chapel": [_cc(("chpl",), ("{src}", "-o", "{exe}"))],
+    "cuda": [_cc(("nvcc",), ("{src}", "-o", "{exe}"))],
+    "harbour": [_cc(("hbmk2",), ("-q", "{src}", "-o{exe}"))],
+    # kabuk ve araç
+    "fish": [_interp(("fish",))],
+    "nushell": [_interp(("nu",))],
+    "makefile": [_interp(("make", "gmake", "mingw32-make"), before=("-s", "-f"))],
+    "cmake": [_plan_opts(_interp(("cmake",), before=("-P",)), stderr_as_stdout=True)],
+    "nix": [_interp(("nix",), before=("--extra-experimental-features", "nix-command", "eval", "--raw", "--file"))],
+    "jq": [_interp(("jq",), before=("-n", "-r", "-f"))],
+    "vimscript": [_vimscript],
+    "autohotkey": [_when(lambda: IS_WINDOWS, _interp(
+        ("AutoHotkey64", "AutoHotkey", "AutoHotkey32"), before=("/ErrorStdOut",),
+        extra=(r"%ProgramFiles%\AutoHotkey\v2\AutoHotkey64.exe", r"%ProgramFiles%\AutoHotkey\v2\AutoHotkey32.exe")))],
+    "autoit": [_when(lambda: IS_WINDOWS, _interp(
+        ("AutoIt3_x64", "AutoIt3"), extra=(r"%ProgramFiles(x86)%\AutoIt3\AutoIt3_x64.exe",
+                                           r"%ProgramFiles(x86)%\AutoIt3\AutoIt3.exe")))],
+    "applescript": [_when(lambda: sys.platform == "darwin", _interp(("osascript",)))],
+    # basic ailesi
+    "vba": [],
+    "vbscript": [_when(lambda: IS_WINDOWS, _interp(("cscript",), before=("//nologo",)))],
+    "qbasic": [_cc(("qb64", "qb64pe"), ("-x", "{src}", "-o", "{exe}"))],
+    "freebasic": [_cc(("fbc",), ("{src}", "-x", "{exe}"))],
+    "purebasic": [_purebasic],
+    "gml": [],
+    "foxpro": [],
+    "ring": [_interp(("ring",))],
+    "red": [_interp(("red",), before=("--cli",))],
+    "rexx": [_interp(("rexx", "regina"))],
+    # kurumsal
+    "abap": [],
+    "apex": [],
+    "plsql": [],
+    "tsql": [],
+    "solidity": [],
+    "ballerina": [_interp(("bal",), before=("run",))],
+    "haxe": [_haxe],
+    "hack": [_interp(("hhvm",))],
+    "smalltalk": [_interp(("gst",))],
+    "eiffel": [],
+    # donanım ve alt düzey
+    "vhdl": [_vhdl],
+    "verilog": [_verilog],
+    "glsl": [],
+    "arduino": [],
+    "processing": [_processing],
+    "pawn": [_pawn],
+    "mql5": [],
+    "mips": [_mips],
+    "armasm": [_when(_is_linux_arm64, _cc(("gcc",), ("-no-pie", "{src}", "-o", "{exe}")))],
+    "riscv": [_jar("NEXUS_RARS_JAR", ("~/rars*.jar", "~/Downloads/rars*.jar"), ("nc",), "RARS")],
+    # diğer
+    "prolog": [_interp(("swipl",))],
+    "pony": [_cc(("ponyc",), (".", "-b", "main"))],
+    "modula2": [_cc(("gm2",), ("{src}", "-o", "{exe}"))],
+    "iolang": [_interp(("io",))],
+    "postscript": [_interp(("gs", "gswin64c", "gswin32c"),
+                           before=("-q", "-dNODISPLAY", "-dBATCH", "-dNOPAUSE", "-dNOSAFER"),
+                           extra=(r"%ProgramFiles%\gs\gs*\bin\gswin64c.exe",) if IS_WINDOWS else ())],
+    "brainfuck": [_brainfuck],
+    "plpgsql": [_plpgsql],
+    "simula": [_cc(("cim",), ("{src}",))],
+    "actionscript": [],
+    "smallbasic": [_smallbasic],
+}
+
+# Bu dillerin kodu yerel bir konsol programı olarak çalışmaz (IDE, sunucu, kart ya da GPU gerekir).
+_NO_LOCAL_RUN: Dict[str, str] = {
+    "elm": "Elm tarayıcıda çalışan HTML/JS üretir; konsol çıktısı yoktur",
+    "purescript": "PureScript bir spago projesi içinde derlenir",
+    "rescript": "ReScript bir npm projesi içinde derlenip Node ile çalıştırılır",
+    "gleam": "Gleam kodu bir `gleam new` projesi içinde çalıştırılır",
+    "stata": "Stata toplu kipte çıktıyı .log dosyasına yazar",
+    "sas": "SAS çıktısı .log/.lst dosyalarına yazılır",
+    "vba": "VBA bir Office uygulamasının (Excel, Word) içinde çalışır",
+    "gml": "GML yalnızca GameMaker oyun motorunun içinde çalışır",
+    "foxpro": "Visual FoxPro kendi IDE'sinde çalışır",
+    "abap": "ABAP bir SAP sisteminde çalışır",
+    "apex": "Apex bir Salesforce organizasyonunda çalışır",
+    "plsql": "PL/SQL bir Oracle veritabanı sunucusu gerektirir",
+    "tsql": "T-SQL bir SQL Server veritabanı gerektirir",
+    "solidity": "Solidity sözleşmeleri bir Foundry/Hardhat projesinde derlenir",
+    "eiffel": "Eiffel derlemesi bir .ecf proje dosyası ister",
+    "glsl": "GLSL ekran kartında çalışır, çıktısı renktir",
+    "arduino": "Arduino kodu karta yüklenir, çıktısı Seri Monitör'de görünür",
+    "mql5": "MQL5 yalnızca MetaTrader 5 terminalinde çalışır",
+    "actionscript": "ActionScript çıktısı (trace) Flash/AIR hata ayıklayıcısında görünür",
+}
+
+
 _BUILDERS: Dict[str, List[Builder]] = {
     "python": [_python],
     "javascript": [_interp(("node",)), _interp(("bun",), before=("run",)), _interp(("deno",), before=("run",))],
@@ -567,6 +951,7 @@ _BUILDERS: Dict[str, List[Builder]] = {
     "powershell": [_powershell],
     "batch": [_batch],
 }
+_BUILDERS.update(_EK_BUILDERS)
 
 # Paket yüklenemese de çalışabilmek için varsayılan dosya adları
 _DEFAULT_FILENAMES: Dict[str, str] = {
@@ -803,6 +1188,12 @@ def missing_message(lang_key: str) -> str:
             name, need, cmd = pack.name, pack.toolchain, pack.run_cmd
     except Exception:
         pass
+    if lang_key in _NO_LOCAL_RUN:
+        msg = f"{name} kodu bu bilgisayarda konsol programı olarak çalıştırılamaz: {_NO_LOCAL_RUN[lang_key]}."
+        return msg + (f" Çalıştırma yolu: {cmd}" if cmd else "")
+    if lang_key == "armasm" and not _is_linux_arm64():
+        return ("ARM64 örnekleri Linux AArch64 (ör. Raspberry Pi 4/5) içindir; bu sistemde çalıştırılamaz. "
+                f"Orada: {cmd}")
     if lang_key == "assembly" and not sys.platform.startswith("linux"):
         return ("Assembly örnekleri Linux x86-64 (NASM) içindir; bu sistemde çalıştırılamaz. "
                 "Linux'ta: nasm -felf64 main.asm && ld main.o -o main && ./main")
@@ -836,7 +1227,7 @@ def run_code(lang_key: str, code: str, stdin: str = "", timeout: float = DEFAULT
         if plan is None:
             return RunResult(False, False, message=missing_message(lang_key))
         result = RunResult(False, True, toolchain=plan.toolchain, command=_display(plan))
-        stdin_bytes = stdin.encode("utf-8")
+        stdin_bytes = stdin.encode("utf-8") if stdin else plan.default_stdin
         with _HeavySlot(plan.toolchain in HEAVY_TOOLCHAINS):
             _run_plan(plan, workdir, result, stdin_bytes, timeout, compile_timeout)
         result.elapsed = round(time.perf_counter() - started, 3)
@@ -862,6 +1253,8 @@ def _run_plan(plan: Plan, workdir: Path, result: RunResult, stdin_bytes: bytes,
                 result.message = ("Derleme süre sınırını aştı." if timed_out else "Derleme hatası.")
                 break
             continue
+        if plan.stderr_as_stdout:
+            out, err = out + err, ""
         if plan.stdout_filter is not None:
             out = plan.stdout_filter(out)
         result.stdout, result.stderr = out, err
