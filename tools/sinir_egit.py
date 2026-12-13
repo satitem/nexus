@@ -416,6 +416,12 @@ def prepare(key: str, a, resume_dirs: List[str], arch: dict) -> Tuple[dict, dict
     veri = Path(a.veri)
     ck = find_ckpt(key, resume_dirs) if not a.sifirdan else None
     old_cfg, old_state = load_ckpt(ck) if ck else (None, None)
+    if old_cfg is not None and (old_cfg.get("tokenizer", "char") != spec.tokenizer
+                                or old_cfg.get("data") != spec.data):
+        # ör. eski karakter düzeyi nexus-code (kod.txt) denetim noktası yeni BPE ağına (kod2) yüklenmez
+        print(f"[{key}] {ck} başka bir ağın ({old_cfg.get('data')}, {old_cfg.get('tokenizer', 'char')}) "
+              "denetim noktası; yok sayıldı, sıfırdan başlanıyor", flush=True)
+        old_cfg, old_state = None, None
     if spec.kind == "lm" and spec.tokenizer == "bpe":
         # tools/kod_veri.py çıktısı: <veri>.u16 (BPE kimlikleri, belgeler arası EOS), -sinama.u16, -bpe.json
         src = veri / f"{spec.data}.u16"
