@@ -208,19 +208,33 @@ def define(model_key: str, topic: str, max_chars: int = 320) -> Optional[str]:
     return text if len(text) > len(head) + 10 else None
 
 
-def code_draft(model_key: str, request: str, max_chars: int = 700) -> Optional[str]:
-    """nexus-code ağından istek yorumuyla başlayan kod taslağı ya da None."""
+def code_draft(model_key: str, request: str, max_chars: int = 700, lang=None) -> Optional[str]:
+    """nexus-code ağından istek yorumuyla başlayan kod taslağı ya da None.
+
+    `lang` (nexus.langs paketi) verilirse istem, ağın eğitim verisindeki biçimdir:
+    "<yorum> <istek> (<Dil adı>)" + satır sonu; ağ o dilin söz diziminde devam eder.
+    """
     if model_key != "nexus-code":
         return None
     net = get(model_key)
     if net is None:
         return None
-    prompt = "# " + re.sub(r"\s+", " ", request.strip())[:120] + "\ndef "
+    req = re.sub(r"\s+", " ", request.strip())[:120]
+    stop: tuple = ("\n\n\n",)
+    if lang is not None and getattr(lang, "key", "python") != "python":
+        c = getattr(lang, "comment", "") or "#"
+        prompt = f"{c} {req} ({lang.name})\n"
+        stop = ("\n\n\n", f"\n\n{c} ")          # sonraki örneğin başlığında dur
+    else:
+        prompt = "# " + req + "\ndef "
     try:
         body = net.generate(prompt, max_new=max_chars, temperature=0.6, top_k=10,
-                            seed=_seed(prompt), stop=("\n\n\n",), min_chars=80)
+                            seed=_seed(prompt), stop=stop, min_chars=80)
     except Exception:
         return None
+    for s in stop:
+        if body.endswith(s):
+            body = body[:-len(s)]
     code = (prompt + body).rstrip()
     return code if len(code) > len(prompt) + 20 else None
 

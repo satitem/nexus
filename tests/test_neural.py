@@ -180,6 +180,57 @@ class NoWeightsTest(unittest.TestCase):
         self.assertEqual(NN.TARGET_STEPS, 10_000_000)
         self.assertEqual({s.kind for s in NN.NETS.values()}, {"lm", "cls"})
 
+    def test_code_draft_prompt_in_language(self) -> None:
+        """code_draft(lang=...) istemi eğitim verisi biçimindedir: "<yorum> <istek> (<Dil>)"."""
+        from nexus import langs
+
+        class FakeLM:
+            kind = "lm"
+            prompts: list = []
+
+            def generate(self, prompt, max_new=240, temperature=0.8, top_k=20, seed=None, stop=None, min_chars=0):
+                FakeLM.prompts.append((prompt, tuple(stop or ())))
+                return "main :- writeln(merhaba), halt.\n" + "x" * 40 + "\n\n% "
+
+        NN.reset()
+        NN._cache["nexus-code"] = FakeLM()
+        try:
+            prolog = langs.get("prolog")
+            code = NN.code_draft("nexus-code", "kuyruk yapısı", lang=prolog)
+            self.assertEqual(FakeLM.prompts[-1][0], "% kuyruk yapısı (Prolog)\n")
+            self.assertIn("\n\n% ", FakeLM.prompts[-1][1])
+            self.assertTrue(code.startswith("% kuyruk yapısı (Prolog)\nmain :-"))
+            self.assertFalse(code.endswith("% "))                     # durdurma dizgesi kırpılır
+            code = NN.code_draft("nexus-code", "json oku", lang=langs.get("python"))
+            self.assertEqual(FakeLM.prompts[-1][0], "# json oku\ndef ")   # Python: eski biçim
+            self.assertIsNone(NN.code_draft("nexus-core", "json oku", lang=prolog))
+        finally:
+            NN.reset()
+
+    def test_unknown_task_gets_language_draft(self) -> None:
+        """nexus-code'da hazır örneği olmayan dilli istek, o dilde sinir ağı taslağı alır."""
+        from nexus.answer import AnswerEngine
+        from nexus.models import get_model
+
+        class FakeLM:
+            kind = "lm"
+            n_params, steps = 10_844_160, 700_000
+
+            def generate(self, prompt, max_new=240, temperature=0.8, top_k=20, seed=None, stop=None, min_chars=0):
+                return "fn kuyruk() {}\n" + "// taslak\n" * 8
+
+        NN.reset()
+        NN._cache["nexus-code"] = FakeLM()
+        try:
+            text = AnswerEngine(get_model("nexus-code")).answer("odin dilinde satranç motoru yaz")
+            self.assertIn("hazır bir örneğim yok", text)
+            self.assertIn("Sinir ağı taslağı", text)
+            self.assertIn("```odin", text)
+            text = AnswerEngine(get_model("nexus-core")).answer("odin dilinde satranç motoru yaz")
+            self.assertNotIn("Sinir ağı taslağı", text)                # yalnızca nexus-code
+        finally:
+            NN.reset()
+
     def test_normalize_uses_net(self) -> None:
         """normalize() ağın olasılıklarını gerçekten kullanır (eskiden tanımsız değişken yüzünden
         hata sessizce yutulup hep {} dönüyordu)."""

@@ -533,6 +533,20 @@ def _fallback(text: str, use_kb: bool = True, use_morph: bool = True,
 
 # ---------------------------------------------------------------- motor
 
+_DRAFT_FILLER = frozenset(("dilinde", "dili", "dilde", "ile", "kodu", "kod", "kodla", "yaz", "yazar", "yazin",
+                           "misin", "musun", "lutfen", "bir", "bana", "programi", "program", "olarak", "icin"))
+
+
+def _draft_title(request: str, pack) -> str:
+    """"odin dilinde satranç motoru yaz" -> "Satranç motoru" (ağın eğitimdeki başlık biçimi)."""
+    from .textutil import fold
+    heads = {pack.key, fold(pack.name).split()[0] if pack.name else pack.key}
+    words = [w for w in request.split()
+             if fold(w) not in _DRAFT_FILLER and not any(fold(w).startswith(h) for h in heads if h)]
+    title = " ".join(words).strip(" .?!") or request.strip()
+    return title[:1].upper() + title[1:]
+
+
 class AnswerEngine:
     """Dış modele bağlı olmayan, her girdiye cevap veren motor."""
 
@@ -585,6 +599,7 @@ class AnswerEngine:
             except Exception:   # dağıtıcı hatası klasik motoru engellemesin
                 reply = None
             if reply is not None:
+                reply = self._with_neural_code(reply, attempt)
                 if note and k == 0:
                     reply = Reply(note + reply.text, artifacts=reply.artifacts, source=reply.source)
                 break
@@ -642,17 +657,35 @@ class AnswerEngine:
         return (f"**{NN._tr_cap(konu)}** için kayıtlı tanımım yok. Sinir ağımın taslağı:\n\n> {draft}\n\n"
                 f"_{NN.footer(self.profile.key)}_")
 
-    def _neural_code(self, request: str) -> str:
-        """nexus-code: şablonu olmayan kod isteğine ağdan kod taslağı (yoksa boş)."""
+    def _neural_code(self, request: str, lang=None) -> str:
+        """nexus-code: şablonu olmayan kod isteğine ağdan kod taslağı (yoksa boş); `lang` o dilde yazdırır."""
         try:
             from . import neural as NN
-            code = NN.code_draft(self.profile.key, request)
+            code = NN.code_draft(self.profile.key, request, lang=lang)
         except Exception:
             code = None
         if not code:
             return ""
-        return (f"\n\n**Sinir ağı taslağı** (doğrulanmadı, çalıştırmadan önce oku):\n```python\n{code}\n```\n"
+        fence = getattr(lang, "fence", "") or "python"
+        return (f"\n\n**Sinir ağı taslağı** (doğrulanmadı, çalıştırmadan önce oku):\n```{fence}\n{code}\n```\n"
                 f"_{NN.footer(self.profile.key)}_")
+
+    def _with_neural_code(self, reply: Reply, request: str) -> Reply:
+        """codegen'in "bu istek için hazır örneğim yok" yanıtına, o dilde sinir ağı taslağını ekler."""
+        if reply.source != "codegen" or self.profile.key != "nexus-code":
+            return reply
+        intent = self.state.get("codegen.intent") if isinstance(self.state, dict) else None
+        if not isinstance(intent, dict) or intent.get("kind") != "unknown" or len(intent.get("langs") or []) != 1:
+            return reply
+        try:
+            from . import langs
+            pack = langs.get(intent["langs"][0])
+        except Exception:
+            pack = None
+        extra = self._neural_code(_draft_title(request, pack), lang=pack) if pack is not None else ""
+        if not extra:
+            return reply
+        return Reply(reply.text + extra, artifacts=reply.artifacts, source=reply.source)
 
     def answer(self, text: str) -> str:
         """Geriye uyumlu: yalnızca metin."""
