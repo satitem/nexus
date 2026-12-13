@@ -218,7 +218,7 @@ def gltf_dict(scene: Scene) -> Dict[str, Any]:
         nodes.append({"name": p.name, "mesh": len(meshes) - 1})
     _pad4(buf)
     doc: Dict[str, Any] = {
-        "asset": {"version": "2.0", "generator": "nexus-3d (nexus 1.8.0)"},
+        "asset": {"version": "2.0", "generator": "nexus-3d (nexus 1.8.1)"},
         "scene": 0,
         "scenes": [{"name": scene.title, "nodes": list(range(len(nodes)))}],
         "nodes": nodes, "meshes": meshes, "materials": mats, "accessors": accs, "bufferViews": views,

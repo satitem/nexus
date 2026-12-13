@@ -15,6 +15,18 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
  ╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝
 ```
 
+## 1.8.1'de neler yeni?
+
+- **Kod ağı eğitildi:** nexus-code'un ağı (10,8 M parametre) 135 dilin örnekleriyle sıfırdan
+  700.000 adım eğitildi (Colab TPU v5e-1, 0,63 saat, son kayıp 0,437). Ağırlıklar depoda değil:
+  `nexus-code.npz` dosyası `~/.nexus/sinir/` klasörüne (ya da `NEXUS_SINIR`) konunca etkinleşir.
+- **Taslak istenen dilde:** hazır örneği olmayan istekte ("odin dilinde satranç motoru yaz") ağ
+  taslağı o dilde yazar. Taslak dil tahmininde istenen dil değilse ya da paketteki başka bir örneğin
+  ezberiyse 3 denemeye kadar yeniden üretilir, olmazsa hiç gösterilmez.
+- **Dürüst not:** ağ 135 dilin hazır örneklerini neredeyse aynen hatırlıyor (denenen 6 dilde 6/6),
+  ama yeni bir program icat etmekte zayıf: bilinmeyen işlerde taslaklar çoğunlukla bildiği
+  örneklerin parçalarından oluşur ve çalışmaz. Bu yüzden "doğrulanmadı" etiketiyle gelir.
+
 ## 1.8.0'da neler yeni?
 
 - **135 programlama dili:** nexus-code 35 dile ek olarak 100 dil daha biliyor — sistem (Ada, D, Odin,
