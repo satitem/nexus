@@ -1268,6 +1268,119 @@ def _run_plan(plan: Plan, workdir: Path, result: RunResult, stdin_bytes: bytes,
             result.ok = True
 
 
+# --------------------------------------------------------------------------
+# Sözdizimi denetimi — kod ÇALIŞTIRILMAZ
+# --------------------------------------------------------------------------
+# nexus-code ağının yazdığı adaylar yalnızca ayrıştırılır ya da derlenir; hiçbiri yürütülmez.
+# Derlerken kod yürütebilen diller (Haskell TemplateHaskell, Nim/Zig/D derleme zamanı, Elixir,
+# Clojure/Lisp derlemesi, Perl BEGIN blokları, Crystal makroları ...) bu yüzden listede yoktur.
+_COMPILE_ONLY = frozenset({"java", "kotlin", "c", "cpp", "csharp", "vbnet", "rust", "fortran", "pascal"})
+_JAVA_PUBLIC = re.compile(r"^\s*public\s+(?:(?:final|abstract)\s+)*(?:class|interface|enum|record)\s+(\w+)", re.M)
+
+
+@dataclass
+class SyntaxCheck:
+    ok: Optional[bool]        # True: geçti · False: hata · None: bu dil için denetleyici yok
+    tool: str = ""
+    message: str = ""
+
+
+def _syntax_steps(lang_key: str, workdir: Path, filename: str) -> Optional[Tuple[str, List[Step]]]:
+    if lang_key in _COMPILE_ONLY:
+        plan = _plan_for(lang_key, workdir, filename)
+        steps = [s for s in plan.steps if s.stage == "compile"] if plan else []
+        return (plan.toolchain, steps) if steps else None
+    simple = {
+        "javascript": (("node",), ["--check"]),
+        "typescript": (("tsc",), ["--noEmit", "--skipLibCheck", "--target", "es2020"]),
+        "php": (("php",), ["-l"]),
+        "ruby": (("ruby",), ["-c"]),
+        "lua": (("luac", "luac5.4", "luac54", "luac5.3", "luac53"), ["-p"]),
+        "go": (("gofmt",), ["-e", "-l"]),
+        "swift": (("swiftc",), ["-parse"]),
+    }
+    if lang_key in simple:
+        names, args = simple[lang_key]
+        for name in names:
+            path = _find(name)
+            if path:
+                return name + " " + args[0], [Step([path, *args, filename], "compile")]
+        return None
+    if lang_key == "bash":
+        bash = _find_bash()
+        return ("bash -n", [Step([bash, "-n", filename], "compile")]) if bash else None
+    if lang_key == "powershell":
+        ps = _find("pwsh") or _find("powershell")
+        if not ps:
+            return None
+        script = ("$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile("
+                  f"'{workdir / filename}', [ref]$null, [ref]$e); "
+                  "if ($e.Count) { $e | ForEach-Object { $_.Message }; exit 1 }")
+        return "PowerShell ayrıştırıcı", [Step([ps, "-NoProfile", "-NonInteractive", "-Command", script], "compile")]
+    return None
+
+
+@lru_cache(maxsize=None)
+def has_syntax_checker(lang_key: str) -> bool:
+    """Bu dil için bu bilgisayarda (çalıştırmadan) sözdizimi denetleyicisi var mı?"""
+    if lang_key in ("python", "brainfuck"):
+        return True
+    tmp = Path(tempfile.mkdtemp(prefix="nexus-probe-"))
+    try:
+        return _syntax_steps(lang_key, tmp, _filename_for(lang_key)) is not None
+    except Exception:
+        return False
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def check_syntax(lang_key: str, code: str, timeout: float = 90.0) -> SyntaxCheck:
+    """Kodu çalıştırmadan derler/ayrıştırır. Denetleyici yoksa ok=None."""
+    text = code.replace("\r\n", "\n")
+    if lang_key == "python":
+        try:
+            compile(text, "main.py", "exec")
+            return SyntaxCheck(True, "python compile()")
+        except (SyntaxError, ValueError) as exc:
+            return SyntaxCheck(False, "python compile()", f"{type(exc).__name__}: {exc}")
+    if lang_key == "brainfuck":
+        depth = 0
+        for ch in text:
+            depth += (ch == "[") - (ch == "]")
+            if depth < 0:
+                break
+        ok = depth == 0
+        return SyntaxCheck(ok, "köşeli ayraç denetimi", "" if ok else "[ ] dengesiz")
+    if lang_key not in _BUILDERS and lang_key not in ("typescript",):
+        return SyntaxCheck(None)
+    filename = _filename_for(lang_key)
+    if lang_key == "java":
+        m = _JAVA_PUBLIC.search(text)
+        if m:
+            filename = m.group(1) + ".java"
+    workdir = Path(tempfile.mkdtemp(prefix="nexus-check-"))
+    try:
+        if not text.endswith("\n"):
+            text += "\n"
+        with open(workdir / filename, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        got = _syntax_steps(lang_key, workdir, filename)
+        if got is None:
+            return SyntaxCheck(None)
+        tool, steps = got
+        with _HeavySlot(tool in HEAVY_TOOLCHAINS):
+            for step in steps:
+                rc, out, err, timed_out = _exec(step, workdir, timeout, b"")
+                if timed_out:
+                    return SyntaxCheck(False, tool, "denetim süre sınırını aştı")
+                if rc != 0:
+                    msg = (err.strip() or out.strip()).replace(str(workdir), "").strip()
+                    return SyntaxCheck(False, tool, msg[:600])
+        return SyntaxCheck(True, tool)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
 def normalize_output(text: str) -> str:
     """Karşılaştırma için: satır sonu boşlukları ve baş/son boş satırlar atılır."""
     lines = [line.rstrip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
