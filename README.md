@@ -15,6 +15,17 @@ yerelde cevap bulamazsa (web katmanı açıkken) Vikipedi / DuckDuckGo'ya bakar;
  ╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝
 ```
 
+## 1.8.0'da neler yeni?
+
+- **135 programlama dili:** nexus-code 35 dile ek olarak 100 dil daha biliyor — sistem (Ada, D, Odin,
+  V, Mojo …), fonksiyonel (OCaml, Elm, Idris, Gleam …), Lisp ailesi, betik (awk, sed, Tcl, Raku …),
+  bilim (MATLAB, Octave, CUDA, J …), kabuk (fish, zsh, Nushell …), BASIC ailesi, kurumsal (COBOL, ABAP,
+  Apex, PL/SQL, T-SQL …), donanım (VHDL, Verilog, GLSL, Arduino, MIPS, ARM64, RISC-V) ve diğerleri
+  (Prolog, Pony, Modula-2, PostScript, Brainfuck …). Her dilde dil kartı, tuzaklar, 14 hazır görev ve
+  döngü üretici.
+- **Dil tahmini:** yapıştırılan kodun dili 135 dil arasından tahmin edilir (kendi örneklerinde %91,6 isabet).
+- **Kod ağı:** nexus-code'un sinir ağı 135 dilin örnekleriyle yeniden eğitilir.
+
 ## 1.7.0'da neler yeni?
 
 - **nexus-musix:** Türkçe şarkı modeli — makam ve usule uygun beste, sözler; WAV + MP3 + MIDI (`/muzik`).
