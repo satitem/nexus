@@ -350,6 +350,9 @@ def load_ckpt(path: Path) -> Tuple[dict, dict]:
 def export(path: Path, cfg: dict, params_np: dict, step: int, loss: Optional[float]) -> None:
     out = dict(cfg)
     out["steps"] = int(step)
+    if cfg.get("base_steps"):
+        out["ince_ayar_adim"] = int(step)
+        out["steps"] = int(step) + int(cfg["base_steps"])
     if loss is not None and math.isfinite(loss):
         out["loss"] = round(float(loss), 4)
     out["exported"] = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -425,6 +428,7 @@ def load_start(path: Path, cfg: dict, P: Dict[str, np.ndarray]) -> Dict[str, np.
     missing = [k for k in P if k not in got or got[k].shape != P[k].shape]
     if missing:
         raise SystemExit(f"--baslangic {path.name}: eksik/uyumsuz ağırlık {missing[:3]}")
+    cfg["base_steps"] = int(old.get("steps") or 0)     # dışa aktarımda toplam adım = taban + ince ayar
     return got
 
 
