@@ -190,7 +190,8 @@ class NoWeightsTest(unittest.TestCase):
 
             def generate(self, prompt, max_new=240, temperature=0.8, top_k=20, seed=None, stop=None, min_chars=0):
                 FakeLM.prompts.append((prompt, tuple(stop or ())))
-                return "main :- writeln(merhaba), halt.\n" + "x" * 40 + "\n\n% "
+                return (":- initialization(main, main).\n\nkuyruk([]).\nmain :- kuyruk(Q), "
+                        "format(\"~w~n\", [Q]), halt.\n\n% ")
 
         NN.reset()
         NN._cache["nexus-code"] = FakeLM()
@@ -199,7 +200,7 @@ class NoWeightsTest(unittest.TestCase):
             code = NN.code_draft("nexus-code", "kuyruk yapısı", lang=prolog)
             self.assertEqual(FakeLM.prompts[-1][0], "% kuyruk yapısı (Prolog)\n")
             self.assertIn("\n\n% ", FakeLM.prompts[-1][1])
-            self.assertTrue(code.startswith("% kuyruk yapısı (Prolog)\nmain :-"))
+            self.assertTrue(code.startswith("% kuyruk yapısı (Prolog)\n:- initialization"))
             self.assertFalse(code.endswith("% "))                     # durdurma dizgesi kırpılır
             code = NN.code_draft("nexus-code", "json oku", lang=langs.get("python"))
             self.assertEqual(FakeLM.prompts[-1][0], "# json oku\ndef ")   # Python: eski biçim
@@ -217,7 +218,8 @@ class NoWeightsTest(unittest.TestCase):
             n_params, steps = 10_844_160, 700_000
 
             def generate(self, prompt, max_new=240, temperature=0.8, top_k=20, seed=None, stop=None, min_chars=0):
-                return "fn kuyruk() {}\n" + "// taslak\n" * 8
+                return ('package main\n\nimport "core:fmt"\n\nmain :: proc() {\n'
+                        '    tahta: [8][8]u8\n    fmt.println(len(tahta))\n}\n')
 
         NN.reset()
         NN._cache["nexus-code"] = FakeLM()
@@ -228,6 +230,38 @@ class NoWeightsTest(unittest.TestCase):
             self.assertIn("```odin", text)
             text = AnswerEngine(get_model("nexus-core")).answer("odin dilinde satranç motoru yaz")
             self.assertNotIn("Sinir ağı taslağı", text)                # yalnızca nexus-code
+        finally:
+            NN.reset()
+
+    def test_draft_gate_rejects_wrong_language_and_memorized(self) -> None:
+        """Bilinmeyen işte ağ başka dile kayarsa ya da paketteki başka bir örneği aynen yazarsa
+        taslak gösterilmez (Colab'da 700k adımlık ağ "Rust yığın" isteğine Swift yazdı)."""
+        from nexus import langs
+
+        swift = ('struct Player {\n    var name: String\n    var score: Int\n\n'
+                 '    init(name: String, score: Int) {\n        self.name = name\n    }\n\n'
+                 '    func describe() -> String {\n        return "\\(name)"\n    }\n}\n'
+                 'let player = Player(name: "Ada", score: 36)\nprint(player.describe())\n')
+        haskell_primes = langs.get("haskell").snippets["primes"]
+
+        class FakeLM:
+            kind = "lm"
+            out = ""
+            calls = 0
+
+            def generate(self, prompt, max_new=240, temperature=0.8, top_k=20, seed=None, stop=None, min_chars=0):
+                FakeLM.calls += 1
+                return FakeLM.out
+
+        NN.reset()
+        NN._cache["nexus-code"] = FakeLM()
+        try:
+            FakeLM.out, FakeLM.calls = swift, 0
+            self.assertIsNone(NN.code_draft("nexus-code", "Yığın veri yapısı", lang=langs.get("rust")))
+            self.assertEqual(FakeLM.calls, 3)                          # 3 tohum denendi
+            self.assertIsNotNone(NN.code_draft("nexus-code", "Oyuncu", lang=langs.get("swift")))
+            FakeLM.out = haskell_primes
+            self.assertIsNone(NN.code_draft("nexus-code", "Satranç tahtası", lang=langs.get("haskell")))
         finally:
             NN.reset()
 

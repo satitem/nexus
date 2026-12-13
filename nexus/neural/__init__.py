@@ -227,16 +227,41 @@ def code_draft(model_key: str, request: str, max_chars: int = 700, lang=None) ->
         stop = ("\n\n\n", f"\n\n{c} ")          # sonraki örneğin başlığında dur
     else:
         prompt = "# " + req + "\ndef "
+    tries = 3 if lang is not None else 1
+    for i in range(tries):
+        try:
+            body = net.generate(prompt, max_new=max_chars, temperature=0.6, top_k=10,
+                                seed=_seed(prompt) + i, stop=stop, min_chars=80)
+        except Exception:
+            return None
+        for s in stop:
+            if body.endswith(s):
+                body = body[:-len(s)]
+        code = (prompt + body).rstrip()
+        if len(code) <= len(prompt) + 20:
+            continue
+        if lang is None or _draft_fits(code, prompt, lang):
+            return code
+    return None
+
+
+def _draft_fits(code: str, prompt: str, lang) -> bool:
+    """Taslak gösterilmeye değer mi: istenen dilde mi (dil tahmininin ilk 3'ünde) ve paketteki
+    başka bir görevin ezberi değil mi? (700k adımlık ağ bilinmeyen işte bazen başka dile kayar
+    ya da bildiği bir örneği aynen yazar; ikisi de "o dilde taslak" diye gösterilmemeli.)"""
     try:
-        body = net.generate(prompt, max_new=max_chars, temperature=0.6, top_k=10,
-                            seed=_seed(prompt), stop=stop, min_chars=80)
+        from .. import codegen
+        guesses = codegen.guess_language(code)
     except Exception:
-        return None
-    for s in stop:
-        if body.endswith(s):
-            body = body[:-len(s)]
-    code = (prompt + body).rstrip()
-    return code if len(code) > len(prompt) + 20 else None
+        return True
+    if guesses and lang.key not in [k for k, _ in guesses[:3]]:
+        return False
+    head = code[len(prompt) - (4 if prompt.endswith("def ") else 0):].strip()[:60]
+    if len(head) >= 30:
+        for snip in (getattr(lang, "snippets", None) or {}).values():
+            if snip and snip.strip()[:60] == head:
+                return False
+    return True
 
 
 def continue_text(model_key: str, prompt: str, max_chars: int = 400) -> Optional[str]:
