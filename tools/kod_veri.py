@@ -240,8 +240,13 @@ def parquet_rows(path: Path, columns: List[str]) -> Iterator[dict]:
 
 
 # ------------------------------------------------------------------ toplama
-def collect(hf: Optional[Path], out: Path, gcc_parca: int, limit_mb: float = 0) -> Dict[str, object]:
-    """Belgeleri <out>/kod2-metin.txt ve kod2-sinama-metin.txt dosyalarına yazar."""
+def collect(hf: Optional[Path], out: Path, gcc_parca: int, limit_mb: float = 0,
+            oran: float = 1.0, rosetta_tekrar: int = 1) -> Dict[str, object]:
+    """Belgeleri <out>/kod2-metin.txt ve kod2-sinama-metin.txt dosyalarına yazar.
+
+    `oran` CodeSearchNet ve github-code-clean üst sınırlarını küçültür; `rosetta_tekrar` Rosetta
+    çözümlerini (doğru, tam programlar) eğitim dosyasına o kadar kez yazar — ince ayar verisi için.
+    """
     table = lang_table()
     stats: Dict[str, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
     per_lang: Dict[Tuple[str, str], int] = defaultdict(int)
@@ -274,7 +279,8 @@ def collect(hf: Optional[Path], out: Path, gcc_parca: int, limit_mb: float = 0) 
         if p.is_file():
             rows = parquet_rows(p, ["task_name", "language_name", "code"])
             for lang, doc, val in rosetta_docs(rows, table):
-                put("rosetta", lang, doc, val)
+                for _ in range(1 if val else max(1, rosetta_tekrar)):
+                    put("rosetta", lang, doc, val)
             print(f"  rosetta: {sum(stats['rosetta'].values()) / 1e6:.1f} M karakter, "
                   f"{len(stats['rosetta'])} dil", flush=True)
         for lg, p in zip(CSN_LANGS, src["csn"]):
@@ -282,15 +288,15 @@ def collect(hf: Optional[Path], out: Path, gcc_parca: int, limit_mb: float = 0) 
                 continue
             for lang, doc, val in csn_docs(parquet_rows(p, ["language", "func_documentation_string",
                                                             "whole_func_string"]), table):
-                if not put("csn", lang, doc, val, CSN_CAP_MB.get(lg, 50)) and not val:
+                if not put("csn", lang, doc, val, CSN_CAP_MB.get(lg, 50) * oran) and not val:
                     break
             print(f"  csn {lg}: {stats['csn'][lg] / 1e6:.1f} M karakter", flush=True)
         for p in src["gcc"]:
-            if not p.is_file() or gcc_total >= GCC_TOTAL_MB * 1e6:
+            if not p.is_file() or gcc_total >= GCC_TOTAL_MB * oran * 1e6:
                 continue
             for lang, doc, val in gcc_docs(parquet_rows(p, ["code", "path", "language", "license"]), table):
-                put("gcc", lang, doc, val, GCC_CAP_MB)
-                if gcc_total >= GCC_TOTAL_MB * 1e6:
+                put("gcc", lang, doc, val, GCC_CAP_MB * oran)
+                if gcc_total >= GCC_TOTAL_MB * oran * 1e6:
                     break
             print(f"  gcc {p.name}: toplam {gcc_total / 1e6:.1f} M karakter", flush=True)
             if limit and total >= limit:
@@ -424,7 +430,17 @@ def main(argv=None) -> int:
     ap.add_argument("--ornek-mb", type=float, default=300, help="BPE öğrenme örneği (milyon karakter)")
     ap.add_argument("--isci", type=int, default=0, help="kodlama işçisi (0 = çekirdek sayısı)")
     ap.add_argument("--sinir-mb", type=float, default=0, help="toplam veriyi kısalt (deneme)")
+    ap.add_argument("--ince-ayar", action="store_true",
+                    help="ince ayar verisi: Rosetta ×2 + paketler, CodeSearchNet/GitHub yalnızca %%5 "
+                         "(eğitilmiş ağın kodlayıcısıyla; --bpe gerekli)")
+    ap.add_argument("--bpe", default="", help="var olan kod2-bpe.json (BPE yeniden öğrenilmez)")
+    ap.add_argument("--oran", type=float, default=0, help="CodeSearchNet/GitHub üst sınır çarpanı")
+    ap.add_argument("--rosetta-tekrar", type=int, default=0, help="Rosetta çözümlerinin tekrar sayısı")
     a = ap.parse_args(argv)
+    if a.ince_ayar and not a.bpe:
+        raise SystemExit("--ince-ayar için --bpe (eğitilmiş ağın kod2-bpe.json dosyası) gerekli")
+    oran = a.oran or (0.05 if a.ince_ayar else 1.0)
+    tekrar = a.rosetta_tekrar or (2 if a.ince_ayar else 1)
     if a.sozluk > 65535:
         raise SystemExit("--sozluk en çok 65535 (uint16)")
     out = Path(a.cikti)
@@ -436,9 +452,13 @@ def main(argv=None) -> int:
         print("indiriliyor…", flush=True)
         fetch_all(hf, a.gcc_parca)
     print("belgeler toplanıyor…", flush=True)
-    summary = collect(hf, out, a.gcc_parca, a.sinir_mb)
-    print("BPE öğreniliyor…", flush=True)
-    merges = learn_merges(out / "kod2-metin.txt", a.sozluk, a.ornek_mb)
+    summary = collect(hf, out, a.gcc_parca, a.sinir_mb, oran, tekrar)
+    if a.bpe:
+        merges = [tuple(m) for m in json.loads(Path(a.bpe).read_text(encoding="utf-8"))["merges"]]
+        print(f"BPE: {a.bpe} ({len(merges):,} birleştirme)", flush=True)
+    else:
+        print("BPE öğreniliyor…", flush=True)
+        merges = learn_merges(out / "kod2-metin.txt", a.sozluk, a.ornek_mb)
     (out / "kod2-bpe.json").write_text(json.dumps({"merges": merges, "vocab_size": FIRST_MERGE + len(merges)}),
                                        encoding="utf-8")
     workers = a.isci or (os.cpu_count() or 1)

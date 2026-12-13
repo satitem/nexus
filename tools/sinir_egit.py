@@ -410,6 +410,24 @@ class Run:
         return jax.device_get(self.state)
 
 
+def load_start(path: Path, cfg: dict, P: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
+    """İnce ayar: eğitilmiş ağırlıkları (dışa aktarılmış .npz ya da denetim noktası) başlangıç yapar."""
+    with np.load(path, allow_pickle=False) as z:
+        old = json.loads(bytes(z["config"]).decode("utf-8"))
+        pre = "p/" if any(n.startswith("p/") for n in z.files) else ""
+        got = {k: z[pre + k].astype(np.float32) for k in P if pre + k in z.files}
+    for k in ("d", "n_layer", "n_head", "ctx", "tokenizer"):
+        if old.get(k) != cfg.get(k):
+            raise SystemExit(f"--baslangic {path.name}: {k} uyuşmuyor ({old.get(k)} ≠ {cfg.get(k)})")
+    if [list(m) for m in old.get("bpe_merges") or []] != [list(m) for m in cfg.get("bpe_merges") or []] \
+            or old.get("vocab") != cfg.get("vocab"):
+        raise SystemExit(f"--baslangic {path.name}: kodlayıcı (sözlük) uyuşmuyor")
+    missing = [k for k in P if k not in got or got[k].shape != P[k].shape]
+    if missing:
+        raise SystemExit(f"--baslangic {path.name}: eksik/uyumsuz ağırlık {missing[:3]}")
+    return got
+
+
 def prepare(key: str, a, resume_dirs: List[str], arch: dict) -> Tuple[dict, dict, object]:
     """Yapılandırma, başlangıç durumu (numpy) ve veri (numpy)."""
     spec = NETS[key]
@@ -475,6 +493,11 @@ def prepare(key: str, a, resume_dirs: List[str], arch: dict) -> Tuple[dict, dict
             cfg["batch"] = min(cfg["batch"], 8 if lm else 64)
             cfg["warmup"] = max(10, min(cfg["warmup"], a.adim // 10))
         P = init_params(cfg, seed=sum(map(ord, key)))
+        if getattr(a, "baslangic", ""):
+            P = load_start(Path(a.baslangic), cfg, P)
+            cfg["base"] = Path(a.baslangic).name
+            cfg["warmup"] = max(10, min(cfg["warmup"], a.adim // 20))
+            print(f"[{key}] ince ayar: başlangıç ağırlıkları {a.baslangic}", flush=True)
         state = {"p": P, "m": {k: np.zeros_like(v) for k, v in P.items()},
                  "v": {k: np.zeros_like(v) for k, v in P.items()}, "step": 0,
                  "key": np.array([0, sum(map(ord, key))], dtype=np.uint32)}
@@ -505,6 +528,8 @@ def main(argv=None) -> int:
     ap.add_argument("--log-saniye", type=float, default=60, help="ilerleme yazdırma aralığı")
     ap.add_argument("--devam", action="append", default=[], help="denetim noktası aranacak ek klasör")
     ap.add_argument("--sifirdan", action="store_true", help="denetim noktalarını yok say")
+    ap.add_argument("--baslangic", default="",
+                    help="ince ayar: bu ağırlıklardan (.npz) başla — yeni iyileştirici, kısa ısınma")
     ap.add_argument("--max-mb", type=float, default=0, help="dil modeli verisini kısalt (milyon karakter)")
     ap.add_argument("--kucuk", action="store_true", help="küçük mimari (yerel deneme)")
     ap.add_argument("--sinama-adim", type=int, default=2000,
