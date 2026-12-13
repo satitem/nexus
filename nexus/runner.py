@@ -1286,6 +1286,25 @@ class SyntaxCheck:
 
 
 def _syntax_steps(lang_key: str, workdir: Path, filename: str) -> Optional[Tuple[str, List[Step]]]:
+    if lang_key in ("c", "cpp"):
+        # bağlamadan (link) yalnızca derleme: main'siz bir işlev ya da kitaplık kodu da denetlenebilir
+        names = ("gcc", "clang", "cc") if lang_key == "c" else ("g++", "clang++", "c++")
+        std = "-std=gnu11" if lang_key == "c" else "-std=gnu++17"
+        for name in names:
+            path = _find(name)
+            if path:
+                return f"{name} -fsyntax-only", [Step([path, "-fsyntax-only", std, filename], "compile")]
+        msvc = _msvc_env()
+        if msvc:
+            cl, env_items = msvc
+            fl = ["/D_CRT_SECURE_NO_WARNINGS"] if lang_key == "c" else ["/std:c++17", "/EHsc"]
+            return "msvc /Zs", [Step([cl, "/nologo", "/utf-8", "/Zs", *fl, filename], "compile",
+                                     env=dict(env_items))]
+        zig = _find("zig")
+        if zig:
+            sub = "cc" if lang_key == "c" else "c++"
+            return f"zig {sub} -fsyntax-only", [Step([zig, sub, "-fsyntax-only", std, filename], "compile")]
+        return None
     if lang_key in _COMPILE_ONLY:
         plan = _plan_for(lang_key, workdir, filename)
         steps = [s for s in plan.steps if s.stage == "compile"] if plan else []

@@ -91,6 +91,16 @@ class SyntaxCheckTest(unittest.TestCase):
         self.assertIsNone(runner.check_syntax("haskell-yok", "x").ok)
         self.assertTrue(runner.has_syntax_checker("python"))
 
+    def test_c_and_cpp_checked_without_linking(self):
+        for key, ok, bad in (("c", "int add(int a, int b) { return a + b; }\n", "int f( { return ; }\n"),
+                             ("cpp", "#include <string>\nstd::string f() { return \"x\"; }\n", "int f( {\n")):
+            if not runner.has_syntax_checker(key):
+                continue
+            res = runner.check_syntax(key, ok)          # main yok: bağlama yapılsaydı geçemezdi
+            self.assertTrue(res.ok, (key, res.message))
+            self.assertIn("syntax", res.tool.replace("/Zs", "syntax"))
+            self.assertFalse(runner.check_syntax(key, bad).ok)
+
     def test_compile_time_languages_never_checked(self):
         for key in ("haskell", "nim", "zig", "elixir", "perl", "clojure", "commonlisp", "dlang", "crystal"):
             self.assertFalse(runner.has_syntax_checker(key), key)
