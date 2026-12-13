@@ -46,6 +46,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from nexus.neural import ARCH, NETS, NONE_LABEL, TARGET_STEPS  # noqa: E402
+from nexus.neural.bpe import FIRST_MERGE  # noqa: E402
 from nexus.neural.net import config_bytes  # noqa: E402
 
 TINY = {"d": 64, "n_layer": 2, "n_head": 2}
@@ -120,7 +121,8 @@ def load_words(path: Path, ctx: int, vocab: Optional[List[str]] = None,
 # ------------------------------------------------------------------ parametreler
 def init_params(cfg: dict, seed: int) -> Dict[str, np.ndarray]:
     rng = np.random.default_rng(seed)
-    d, L, V, ctx = cfg["d"], cfg["n_layer"], len(cfg["vocab"]), cfg["ctx"]
+    d, L, ctx = cfg["d"], cfg["n_layer"], cfg["ctx"]
+    V = int(cfg.get("vocab_size") or len(cfg["vocab"]))
     std, pstd = 0.02, 0.02 / math.sqrt(2 * L)
 
     def n(*shape, sd=std):
@@ -186,6 +188,15 @@ def make_forward(cfg: dict, dtype_name: str = "f32"):
         h = ln(x, P[pre + "ln2_g"], P[pre + "ln2_b"])
         return x + mm(gelu(mm(h, P[pre + "fc_w"]) + P[pre + "fc_b"]), P[pre + "out_w"]) + P[pre + "out_b"]
 
+    remat = bool(cfg.get("remat"))
+
+    def run_block(P, h, l, mask):
+        if remat:      # büyük ağ: geri yayılımda dikkat matrisleri saklanmaz, yeniden hesaplanır
+            f = jax.checkpoint(lambda P_, h_, m_: block(P_, h_, l, m_),
+                               policy=jax.checkpoint_policies.dots_with_no_batch_dims_saveable)
+            return f(P, h, mask)
+        return block(P, h, l, mask)
+
     def forward(P, x):
         b, t = x.shape
         h = P["tok_emb"][x] + P["pos_emb"][:t]
@@ -195,7 +206,7 @@ def make_forward(cfg: dict, dtype_name: str = "f32"):
             keep = x != 0
             mask = jnp.where(keep, 0.0, -1e9).astype(f32)[:, None, None, :]
         for l in range(L):
-            h = block(P, h, l, mask)
+            h = run_block(P, h, l, mask)
         h = ln(h, P["lnf_g"], P["lnf_b"])
         if kind == "lm":
             return mm(h, P["tok_emb"].T)
@@ -218,8 +229,9 @@ def make_chunk(cfg: dict, dtype_name: str, K: int):
     forward = make_forward(cfg, dtype_name)
 
     def loss_fn(P, x, y):
-        logp = jax.nn.log_softmax(forward(P, x), axis=-1)
-        nll = -jnp.take_along_axis(logp, y[..., None], axis=-1)[..., 0]
+        logits = forward(P, x)
+        # log_softmax'ı ayrıca saklamadan: logsumexp - hedef logit (büyük sözlükte bellek yarıya iner)
+        nll = jax.nn.logsumexp(logits, axis=-1) - jnp.take_along_axis(logits, y[..., None], axis=-1)[..., 0]
         if kind == "lm":
             m = (y != 0).astype(f32)
             return (nll * m).sum() / jnp.maximum(m.sum(), 1.0)
@@ -404,7 +416,21 @@ def prepare(key: str, a, resume_dirs: List[str], arch: dict) -> Tuple[dict, dict
     veri = Path(a.veri)
     ck = find_ckpt(key, resume_dirs) if not a.sifirdan else None
     old_cfg, old_state = load_ckpt(ck) if ck else (None, None)
-    if spec.kind == "lm":
+    if spec.kind == "lm" and spec.tokenizer == "bpe":
+        # tools/kod_veri.py çıktısı: <veri>.u16 (BPE kimlikleri, belgeler arası EOS), -sinama.u16, -bpe.json
+        src = veri / f"{spec.data}.u16"
+        bpe = json.loads((veri / f"{spec.data}-bpe.json").read_text(encoding="utf-8"))
+        merges = old_cfg["bpe_merges"] if old_cfg else bpe["merges"]
+        data = np.fromfile(src, dtype=np.uint16)
+        if a.max_mb:
+            data = data[: int(a.max_mb * 1e6)]
+        vsrc = veri / f"{spec.data}-sinama.u16"
+        val = np.fromfile(vsrc, dtype=np.uint16) if vsrc.is_file() else None
+        if val is not None and val.shape[0] <= spec.ctx * 4:
+            val = None
+        vocab = []
+        extra = {"tokenizer": "bpe", "bpe_merges": merges, "vocab_size": FIRST_MERGE + len(merges)}
+    elif spec.kind == "lm":
         src = veri / f"{spec.data}.txt"
         vocab = old_cfg["vocab"] if old_cfg else build_vocab(src)
         data = encode_text(src, vocab, int(a.max_mb * 1e6) if a.max_mb else 0)
@@ -432,10 +458,13 @@ def prepare(key: str, a, resume_dirs: List[str], arch: dict) -> Tuple[dict, dict
     else:
         lm = spec.kind == "lm"
         cfg = {"name": key, "kind": spec.kind, "data": spec.data, "ctx": spec.ctx, "batch": spec.batch,
-               **arch, "vocab": vocab, "lr": 6e-4 if lm else 3e-4, "warmup": 2000 if lm else 1000,
+               **(arch if (a.kucuk or not spec.arch) else spec.arch), "vocab": vocab,
+               "lr": 6e-4 if lm else 3e-4, "warmup": 2000 if lm else 1000,
                "weight_decay": 0.1, "total_steps": a.adim, **extra}
         if a.lr:
             cfg["lr"] = a.lr
+        if a.yigin:
+            cfg["batch"] = a.yigin
         if a.kucuk:
             cfg["batch"] = min(cfg["batch"], 8 if lm else 64)
             cfg["warmup"] = max(10, min(cfg["warmup"], a.adim // 10))
@@ -451,9 +480,10 @@ def prepare(key: str, a, resume_dirs: List[str], arch: dict) -> Tuple[dict, dict
     cfg["n_params"] = n_params(state["p"])
     if val is not None:
         cfg["_val"] = val
+    unit = "parça" if spec.tokenizer == "bpe" else ("karakter" if spec.kind == "lm" else "örnek")
     print(f"[{key}] {spec.kind} · {cfg['n_params']:,} parametre · veri {n:,} "
-          f"{'karakter' if spec.kind == 'lm' else 'örnek'} · sözlük {len(cfg['vocab'])}"
-          + (f" · sınama {int(val.shape[0]):,} karakter" if val is not None else ""), flush=True)
+          f"{unit} · sözlük {int(cfg.get('vocab_size') or len(cfg['vocab']))}"
+          + (f" · sınama {int(val.shape[0]):,} {unit}" if val is not None else ""), flush=True)
     return cfg, state, data
 
 
@@ -474,6 +504,7 @@ def main(argv=None) -> int:
     ap.add_argument("--sinama-adim", type=int, default=2000,
                     help="sınama verisi olan ağlarda kaç adımda bir sınama kaybı ölçülür")
     ap.add_argument("--lr", type=float, default=0, help="en yüksek öğrenme hızı (0 = varsayılan)")
+    ap.add_argument("--yigin", type=int, default=0, help="eğitim yığını (yeni ağlarda; 0 = ağın varsayılanı)")
     ap.add_argument("--tur", choices=("oto", "f32", "bf16"), default="oto",
                     help="matris çarpımı türü (oto: TPU'da bf16, diğerlerinde f32)")
     a = ap.parse_args(argv)
@@ -489,7 +520,8 @@ def main(argv=None) -> int:
     arch = TINY if a.kucuk else ARCH
     keys = [k.strip() for k in a.modeller.split(",") if k.strip() in NETS]
     veri = Path(a.veri)
-    missing = [k for k in keys if not any((veri / (NETS[k].data + ext)).is_file() for ext in (".txt", ".tsv"))]
+    missing = [k for k in keys if not any((veri / (NETS[k].data + ext)).is_file()
+                                          for ext in (".txt", ".tsv", ".u16"))]
     for k in missing:
         print(f"[{k}] eğitim verisi yok ({NETS[k].data}); atlandı", flush=True)
     keys = [k for k in keys if k not in missing]

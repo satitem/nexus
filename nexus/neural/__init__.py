@@ -29,6 +29,10 @@ from typing import Dict, List, Optional, Sequence
 
 TARGET_STEPS = 10_000_000
 ARCH = {"d": 384, "n_layer": 6, "n_head": 6}
+# nexus-code 2: gerçek kod verisiyle (Rosetta Code, CodeSearchNet, github-code-clean) eğitilen
+# ~60 M parametreli BPE ağı; bellek için eğitimde bloklar yeniden hesaplanır (remat)
+CODE_ARCH = {"d": 640, "n_layer": 10, "n_head": 10, "remat": True}
+CODE_VOCAB = 16384
 NONE_LABEL = "<yok>"
 
 
@@ -40,13 +44,16 @@ class NetSpec:
     ctx: int            # bağlam (karakter)
     batch: int          # eğitim yığını
     role: str           # Türkçe görev tanımı
+    arch: Optional[dict] = None     # ağa özgü mimari (yoksa ARCH)
+    tokenizer: str = "char"         # "char" | "bpe" (nexus/neural/bpe.py)
 
 
 NETS: Dict[str, NetSpec] = {s.key: s for s in (
     NetSpec("nexus-mini", "lm", "wiki-giris", 256, 16, "kayıtsız tanım sorularına taslak (Vikipedi girişleri)"),
     NetSpec("nexus-core", "lm", "wiki", 256, 16, "kayıtsız tanım sorularına taslak (Türkçe Vikipedi)"),
     NetSpec("nexus-deep", "lm", "wiki", 512, 8, "daha uzun bağlamlı tanım taslağı (Türkçe Vikipedi)"),
-    NetSpec("nexus-code", "lm", "kod", 256, 16, "şablonu olmayan kod isteklerine kod taslağı"),
+    NetSpec("nexus-code", "lm", "kod2", 512, 64, "kod isteklerine ağın kendi yazdığı kod (derleyiciyle denetlenir)",
+            arch=CODE_ARCH, tokenizer="bpe"),
     NetSpec("nexus-video", "cls", "video-kelime", 32, 256, "anlaşılmayan kelimeyi video sözlüğüne eşler"),
     NetSpec("nexus-3d", "cls", "3d-kelime", 32, 256, "anlaşılmayan kelimeyi 3B sözlüğüne eşler"),
     NetSpec("nexus-musix", "lm", "musix", 512, 8, "makam, usul ve güfteli Türkçe şarkı notası besteler"),
