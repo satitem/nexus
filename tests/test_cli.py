@@ -18,6 +18,8 @@ def run_cli(args, stdin: str = "", env_extra=None, timeout: int = 240):
     env.pop("PYTHONIOENCODING", None)
     env["PYTHONUTF8"] = "0"                 # Türkçe Windows konsolunu (cp1254) taklit et
     env["NEXUS_OFFLINE"] = "1"
+    # kullanıcının kurduğu sinir ağı ağırlıkları (~/.nexus/sinir) testleri etkilemesin: ağsız davranış sınanır
+    env["NEXUS_SINIR"] = str(Path(tempfile.gettempdir()) / "nexus-test-sinir-yok")
     env.update(env_extra or {})
     p = subprocess.run([sys.executable, "-B", "-m", "nexus.main"] + list(args), input=stdin.encode("utf-8"),
                        capture_output=True, cwd=str(ROOT), env=env, timeout=timeout)
