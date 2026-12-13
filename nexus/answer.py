@@ -534,7 +534,19 @@ def _fallback(text: str, use_kb: bool = True, use_morph: bool = True,
 # ---------------------------------------------------------------- motor
 
 _DRAFT_FILLER = frozenset(("dilinde", "dili", "dilde", "ile", "kodu", "kod", "kodla", "yaz", "yazar", "yazin",
-                           "misin", "musun", "lutfen", "bir", "bana", "programi", "program", "olarak", "icin"))
+                           "misin", "musun", "lutfen", "bir", "bana", "programi", "program", "olarak", "icin",
+                           "hazir"))
+
+
+# Ağın önce yazdığı codegen yanıt türleri (döngü/sözdizimi/kart gibi kesin şablonlar hariç)
+_NET_KINDS = ("task", "extra", "unknown")
+
+
+def _wants_ready(request: str) -> bool:
+    """"hazır python fibonacci" -> paketteki test edilmiş örnek istenir (ağ yazmaz)."""
+    from .textutil import fold
+    words = fold(request).split()
+    return any(w in ("hazir", "paketteki", "sablon", "template") for w in words)
 
 
 def _draft_title(request: str, pack) -> str:
@@ -671,20 +683,86 @@ class AnswerEngine:
                 f"_{NN.footer(self.profile.key)}_")
 
     def _with_neural_code(self, reply: Reply, request: str) -> Reply:
-        """codegen'in "bu istek için hazır örneğim yok" yanıtına, o dilde sinir ağı taslağını ekler."""
+        """nexus-code: kod isteğini önce ağın kendisi yazar (2. nesil BPE ağı yüklüyse; derleyici
+        denetiminden geçen aday gösterilir, geçmezse paketteki hazır örnek kalır). Eski karakter ağında
+        yalnızca "hazır örneğim yok" yanıtına taslak eklenir."""
         if reply.source != "codegen" or self.profile.key != "nexus-code":
             return reply
         intent = self.state.get("codegen.intent") if isinstance(self.state, dict) else None
-        if not isinstance(intent, dict) or intent.get("kind") != "unknown" or len(intent.get("langs") or []) != 1:
+        if not isinstance(intent, dict) or len(intent.get("langs") or []) != 1:
             return reply
         try:
             from . import langs
             pack = langs.get(intent["langs"][0])
         except Exception:
             pack = None
-        extra = self._neural_code(_draft_title(request, pack), lang=pack) if pack is not None else ""
+        if pack is None:
+            return reply
+        try:
+            from .neural import kod as NK
+            net_ready = NK.ready(self.profile.key)
+        except Exception:
+            net_ready = False
+        if net_ready:
+            if intent.get("kind") not in _NET_KINDS or _wants_ready(request):
+                return reply
+            try:
+                return self._net_code_reply(reply, request, pack, intent)
+            except Exception:
+                return reply
+        if intent.get("kind") != "unknown":
+            return reply
+        extra = self._neural_code(_draft_title(request, pack), lang=pack)
         if not extra:
             return reply
+        return Reply(reply.text + extra, artifacts=reply.artifacts, source=reply.source)
+
+    def _net_code_reply(self, reply: Reply, request: str, pack, intent: dict) -> Reply:
+        """nexus-code ağının kendi yazdığı kod (derleyiciyle denetlenmiş) ya da hazır örneğe dönüş."""
+        from . import codegen
+        from . import neural as NN
+        from .neural import kod as NK
+        kind, key = intent.get("kind"), intent.get("key")
+        task = codegen.TASK_BY_KEY.get(key) if kind == "task" else None
+        tr_title = task.title if task is not None else _draft_title(request, pack)
+        w = NK.write_code(_draft_title(request, pack), pack, task_key=key if task is not None else None)
+        if w is None:
+            return reply
+        fence = codegen._fence_tag(pack)
+        title = f"{pack.name} — {tr_title}"
+        foot = f"_{NN.footer(self.profile.key)}_"
+        if w.checked:
+            lines = [f"**{title}** · _nexus-code ağı kendisi yazdı_", "", codegen._code_block(w.code, fence), "",
+                     f"✓ **{w.tool}** ile derleme/sözdizimi denetiminden geçti — kod çalıştırılmadı; "
+                     f"\"çalıştır\" dersen çalıştırırım."]
+            if kind != "unknown":
+                lines.append("_Paketteki test edilmiş örnek için isteğe **hazır** ekle "
+                             f"(ör. \"hazır {pack.name.lower()} {tr_title.lower()}\")._")
+            lines += ["", foot]
+            if isinstance(self.state, dict):
+                self.state[codegen.LAST_KEY] = codegen._record(pack, kind if kind != "unknown" else "net",
+                                                                key or "", w.code, title)
+            return Reply("\n".join(lines), artifacts=[codegen._artifact(pack, title, w.code)], source=reply.source)
+        off_lang = w.checked is False and w.tool == "dil tahmini"
+        if w.checked is None:
+            why = f"{pack.name} için bu bilgisayarda derleyici/ayrıştırıcı bulunamadığından ağın kodu denetlenemedi"
+        elif off_lang:
+            why = f"ağın yazdığı {w.tried} aday {pack.name} gibi görünmedi (başka dile kaydı)"
+        else:
+            why = f"ağın yazdığı {w.tried} aday **{w.tool}** denetiminden geçmedi"
+        if kind != "unknown":
+            note = f"\n\n_nexus-code: {why}; paketteki test edilmiş örnek gösterildi._"
+            if w.checked is None:
+                note += (f"\n\n**Ağın kendi taslağı** (denetlenmedi):\n{codegen._code_block(w.code, fence)}\n{foot}")
+            return Reply(reply.text + note, artifacts=reply.artifacts, source=reply.source)
+        if off_lang:
+            return Reply(reply.text + f"\n\n_nexus-code: {why}; taslak gösterilmedi._",
+                         artifacts=reply.artifacts, source=reply.source)
+        err = ""
+        if w.checked is False and w.message:
+            err = "\nİlk derleyici hatası: `" + w.message.strip().splitlines()[0][:160].replace("`", "'") + "`"
+        label = "denetlenmedi" if w.checked is None else "derleyiciden geçmedi, düzeltmen gerekebilir"
+        extra = (f"\n\n**nexus-code ağının taslağı** ({label}):\n{codegen._code_block(w.code, fence)}{err}\n{foot}")
         return Reply(reply.text + extra, artifacts=reply.artifacts, source=reply.source)
 
     def answer(self, text: str) -> str:
