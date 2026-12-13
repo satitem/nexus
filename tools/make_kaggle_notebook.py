@@ -214,7 +214,7 @@ Hazır ağırlık yok: bu defter ağları **rastgele başlangıçtan** eğitir.
 | nexus-mini | karakter dil modeli (256 bağlam) | Türkçe Vikipedi madde girişleri |
 | nexus-core | karakter dil modeli (256 bağlam) | Türkçe Vikipedi |
 | nexus-deep | karakter dil modeli (512 bağlam) | Türkçe Vikipedi |
-| nexus-code | karakter dil modeli (256 bağlam) | bu makinedeki Python kaynakları + nexus'un 135 dil örneği |
+| nexus-code | ~60 M parametreli BPE dil modeli (512 bağlam, d=640, 10 katman) | Rosetta Code, CodeSearchNet, github-code-clean (yalnız serbest lisans) + nexus'un 135 dil örneği |
 | nexus-video | kelime sınıflandırıcı | nexus-video sözlüğünden üretilen yazım hatalı/ekli kelimeler |
 | nexus-3d | kelime sınıflandırıcı | nexus-3d sözlüğünden üretilen yazım hatalı/ekli kelimeler |
 
@@ -278,7 +278,10 @@ os.makedirs(CIKTI, exist_ok=True)
 T_DATA = r'''# 4) Eğitim verisi: Türkçe Vikipedi dökümü (~1 GB) + kod + video/3B kelime örnekleri
 import multiprocessing, urllib.request
 dump = os.path.join(VERI, "trwiki-latest-pages-articles.xml.bz2")
-gerekli = ["wiki.txt", "wiki-giris.txt", "kod.txt", "video-kelime.tsv", "3d-kelime.tsv"]
+gerekli = ["wiki.txt", "wiki-giris.txt", "video-kelime.tsv", "3d-kelime.tsv"]
+if "nexus-code" in MODELLER and not os.path.exists(os.path.join(VERI, "kod2.u16")):
+    import kod_veri          # 1.9.0: gerçek kod verisi (Rosetta Code, CodeSearchNet, github-code-clean) + BPE
+    kod_veri.main(["--indir", "--hf", os.path.join(VERI, "hf"), "--cikti", VERI])
 if not all(os.path.exists(os.path.join(VERI, f)) for f in gerekli):
     if not os.path.exists(dump):
         url = "https://dumps.wikimedia.org/trwiki/latest/trwiki-latest-pages-articles.xml.bz2"
@@ -293,7 +296,7 @@ if not all(os.path.exists(os.path.join(VERI, f)) for f in gerekli):
         os.replace(dump + ".part", dump)
     import sinir_veri
     sinir_veri.main(["--cikti", VERI, "--dump", dump, "--isci", str(max(2, multiprocessing.cpu_count() - 1)),
-                     "--wiki-mb", str(WIKI_MB), "--giris-mb", str(GIRIS_MB), "--kod-mb", str(KOD_MB),
+                     "--sadece", "wiki,kelime", "--wiki-mb", str(WIKI_MB), "--giris-mb", str(GIRIS_MB),
                      "--kelime-ornek", str(KELIME_ORNEK)])
 for f in gerekli:
     print("%-18s %8.1f MB" % (f, os.path.getsize(os.path.join(VERI, f)) / 1e6))
@@ -409,7 +412,7 @@ OTURUM_SAAT = 11.5               # bu oturumda en fazla eğitim süresi (Colab o
 VERI = "/content/sinir-veri"     # hızlı yerel disk; Drive'daki kopyadan doldurulur
 CIKTI = os.path.join(KOK, "egitim")
 WIKI_MB, GIRIS_MB, KOD_MB, KELIME_ORNEK = 600, 200, 300, 3_000_000
-GEREKLI = ["wiki.txt", "wiki-giris.txt", "video-kelime.tsv", "3d-kelime.tsv"]   # kod.txt: 5. hücre ayrı kurar
+GEREKLI = ["wiki.txt", "wiki-giris.txt", "video-kelime.tsv", "3d-kelime.tsv"]   # kod2: 5. hücre ayrı kurar
 MUSIX = ["musix.txt", "musix-sinama.txt"]   # nexus-musix: SymbTr makam müziği derlemi (CC BY-NC-SA 4.0)
 CIFAR = ["cifar-10-binary.tar.gz", "cifar-100-binary.tar.gz"]   # nexus-foto: CIFAR-10/100 (Krizhevsky 2009)
 os.makedirs(VERI, exist_ok=True)
@@ -418,16 +421,19 @@ os.makedirs(VERI, exist_ok=True)
 K_DATA = r'''# 5) Eğitim verisi — ilk oturumda hazırlanıp Drive'a yazılır (~30 dk), sonraki oturumlarda kopyalanır
 import multiprocessing, shutil, urllib.request
 DRIVE_VERI = os.path.join(KOK, "veri")
-if "nexus-code" in MODELLER and not os.path.exists(os.path.join(VERI, "kod.txt")):
-    KOD135 = os.path.join(DRIVE_VERI, "kod-135.txt")    # 1.8.0: 135 dilin örnekleriyle kod verisi
-    if os.path.exists(KOD135):
-        shutil.copyfile(KOD135, os.path.join(VERI, "kod.txt"))
-        print("kod verisi (135 dil) Drive'dan kopyalandı")
-    else:
-        import sinir_veri
-        sinir_veri.main(["--cikti", VERI, "--sadece", "kod", "--kod-mb", str(KOD_MB)])
-        shutil.copyfile(os.path.join(VERI, "kod.txt"), KOD135)
-        print("kod verisi (135 dil) hazırlandı:", KOD135)
+KOD2 = ["kod2.u16", "kod2-sinama.u16", "kod2-bpe.json"]   # 1.9.0: gerçek kod verisi + BPE (tools/kod_veri.py)
+if "nexus-code" in MODELLER and not os.path.exists(os.path.join(VERI, "kod2.u16")):
+    if all(os.path.exists(os.path.join(DRIVE_VERI, f)) for f in KOD2):
+        for f in KOD2:
+            shutil.copyfile(os.path.join(DRIVE_VERI, f), os.path.join(VERI, f))
+        print("kod verisi (kod2, BPE) Drive'dan kopyalandı")
+    else:                                         # ~3,3 GB parquet indirilir (yalnız bu VM'e), ~5 dk
+        import kod_veri
+        kod_veri.main(["--indir", "--hf", "/content/hf", "--cikti", VERI])
+        for f in KOD2 + ["kod2-ozet.json"]:
+            shutil.copyfile(os.path.join(VERI, f), os.path.join(DRIVE_VERI, f))
+        shutil.rmtree("/content/hf", ignore_errors=True)
+        print("kod verisi (kod2, BPE) hazırlandı ve Drive'a yazıldı")
 if "nexus-musix" in MODELLER:
     if all(os.path.exists(os.path.join(DRIVE_VERI, f)) for f in MUSIX):
         for f in MUSIX:
